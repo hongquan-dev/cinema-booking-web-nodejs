@@ -1,0 +1,87 @@
+ACCOUNT group port - details
+============================
+
+Files (all under backend-nodejs/src/modules/account/):
+  account.module.ts (5 controllers, 6 providers)
+  auth/{auth.controller,auth.service,input-validator,user-details.service}.ts
+  user/{user.controller,user.service}.ts, user/dto/user-response.ts
+  booking/{booking.controller,booking.service}.ts, booking/dto/booking.dto.ts
+  payment/{payment.controller,payment.service,vnpay.config}.ts
+  chatbot/{chatbot.controller,chatbot.service}.ts
+  common/jackson.ts      @JsonBody + Jackson-like coercion (String/boolean/UUID/BigDecimal/enum incl. ordinal and "1")
+  common/java-compat.ts  javaTrim, UUID.fromString (JDK 21 messages), Double.valueOf, ClassCastException/NPE messages, BCrypt ($2a$)
+  common/spring-data.ts  PageableExecutionUtils/PageImpl total logic, offset>Integer.MAX check, IS NULL binding,
+                         Hibernate/Spring DataIntegrityViolationException message builder
+  common/user-body.ts    Jackson binding of @RequestBody User
+
+Endpoints:
+  POST /api/auth/signup | /login | /refresh | /logout
+  POST /api/admin/users/change-password/:id ; GET /api/admin/users/verify ; GET|PUT /api/admin/users/:id ;
+  PUT /api/admin/users/:id/avatar (multipart) ; POST /api/admin/users/:id/send-verification ; GET /api/admin/users
+  GET /api/bookings/seat-layout/:showtimeId ; GET /api/bookings/my-tickets/:userId ; PUT /api/bookings/cancel/:orderCode ;
+  GET /api/bookings/order ; GET /api/bookings/order/:orderCode ; POST /api/bookings/book
+  POST /api/payment/create-url ; GET /api/payment/vnpay-callback
+  POST /api/chatbot/ask ; GET /api/chatbot/history/:userId
+
+Parity runs (Java 8081 vs Node 8085, scripts t_*.py + h.py in this scratchpad dir):
+  auth 54 cases, users ~60, booking 47, payment 35, chatbot/misc 11 -> all equal except:
+   - trailing slash (GET /api/admin/users/{id}/): Java 401, Node 200  -> shared routing (Express non-strict), see below
+   - send-verification mail failure: identical text except "timeout 3000" (Java property) vs "timeout 5000" (shared MailService)
+   - avatar upload with placeholder Cloudinary creds: no network in sandbox; Java hangs >120 s (no client timeout),
+     Node fails after ~5 s "Update avatar failed: Request Timeout". Not comparable here.
+   - VNPay URL: vnp_TmnCode / vnp_SecureHash differ only because Java and Node configs hold different placeholder
+     values; each backend's hash verified with its own secret.
+  Also verified: Node-hashed passwords log in on Java and vice versa (both $2a$10$); tokens issued by either backend
+  accepted by the other; token lifetimes 180 s / 1 d / 7 d identical; refresh error texts (expired, bad signature,
+  malformed, unknown user, not in DB) identical; Hibernate constraint-violation messages identical; Spring Data grouped
+  count quirk identical; 12 parallel Node bookings of one seat -> exactly 1 success.
+  VNPay: Java harness built from the VERBATIM Java methods (VNPAYConfig.hashAllFields/hmacSHA512 + PaymentService loop)
+  vs Node PaymentService.buildPaymentUrl/VNPAYConfig.hashAllFields on 4 inputs (unicode, emoji, reserved chars,
+  >128-byte key, non-ASCII key, empty/null values, empty last field) -> byte-identical output (vnp/ subdir).
+
+JAVA-PARITY quirks reproduced (Java file:line -> behaviour):
+  AuthService.java:31 existsByPhoneNumber(null) = IS NULL -> after one phoneless user, every phoneless signup fails "Phone number already exists"
+  AuthController.java:42 @RequestBody User -> client may set role (ROLE_ADMIN), refreshToken, avatar...; "id" -> merge():
+      unknown id -> "Row was updated or deleted by another transaction ...: [..User#id]"; existing id -> that row overwritten
+      (role/createdAt null, verified from body)
+  AuthController.java:63-64 / InputValidator.java:8 `.` excludes line terminators -> "a\nb'" passes validation
+  AuthController.java:118-135 refresh: DB lookup before JWT parse; JJWT messages returned as text/plain 401
+  UserController.java:30 change-password ignores {id}; changes the authenticated user
+  UserController.java:79 updateProfile returns bare UserResponse (not {data,message})
+  UserService.java:83 any user can change any user's role; email change resets verified
+  UserService.java:150-188 MailException is unchecked -> "Error when send verification email" prefix never used; token rollback
+  UserController.java:167/188 verify page: fullName not HTML-escaped; Content-Type text/html
+  UserService.java:131 extractPublicIdFromUrl: no '.' -> null
+  UserService.java:56 / role null -> NPE message "Cannot invoke ...Role.name()..." (400 / 500 list)
+  BookingService.java:226 /book checks only BOOKED (PENDING VNPay seats can be booked); seat layout treats PENDING as reserved
+  BookingController.java:124 /book is public and books for any userId; cancel has no ownership/start-time check
+  TicketRepository.java:24-40 grouped count: one group -> its ticket count as totalItems; several -> number of groups
+  BookingService NPE messages (null seatIds, null seatType, inactive null) reproduced
+  PaymentService.java:47-50 casts -> ClassCastException text "class java.lang.Integer cannot be cast to class java.lang.String (...)";
+      missing totalPrice -> NPE text; Double.valueOf semantics ("1e3d", " 12 ", NaN/Infinity -> BigDecimal NFE)
+  PaymentService.java:80 unknown seat ids skipped but still divide the price
+  PaymentService.java:99-105 Calendar "Etc/GMT+7" ignored by SimpleDateFormat -> server local time
+  PaymentService.java:87 (long)(totalPrice*100) saturating (1e20 -> 9223372036854775807)
+  PaymentController.java:30 callback needs JWT, no vnp_SecureHash check, no status check
+  ChatBotController.java:18 reply null -> NPE -> 401; history errors uncaught -> 401
+
+Deliberate deviation (marked "NOT IN JAVA"): booking.service.ts createBooking and payment.service.ts createPaymentUrl take
+  SELECT ... FROM showtimes WHERE id=$1 FOR UPDATE inside the transaction. Java has no lock (check-then-insert race);
+  this serializes Node requests per showtime. Java and Node requests running concurrently are still not mutually locked.
+
+Shared-file issues (not edited):
+  1. PORTING.md says `@Param('id', UuidPipe)`; passing the class makes Nest try to inject the `required` ctor arg ->
+     "Nest can't resolve dependencies of the UuidPipe (?)" at boot. Must be `new UuidPipe()` (same for any pipe class with ctor args).
+  2. Trailing-slash paths: Spring 6 returns 404->401 for /x/; Express router is non-strict so Node serves them (e.g. GET /api/admin/users/{id}/ -> 200).
+     Needs a global fix (e.g. strict routing or a middleware rejecting a trailing '/') in main.ts/app.module.ts.
+  3. common/mail.service.ts uses 5000 ms timeouts; application.properties uses 3000 (connectiontimeout/timeout/writetimeout).
+     The Java error text embeds it ("timeout 3000"). If changed, update the constant in user.service.ts mailExceptionMessage.
+  4. Running a build from an outDir outside the project needs NODE_PATH=<backend-nodejs>/node_modules.
+  5. nowLocalDateTime() has ms precision (Java µs) - only visible in timestamps.
+
+Cleanup: deleted my users (5 rows, all zz_test_*), their verification tokens, all tickets on my fixture showtime / my users,
+  and fixtures (cinema/room/movie/showtime ffffffff-0000-4000-8000-00000000000{1..4}, 6 ZZ_TESTxx seats). hongquan_dev untouched
+  (only read; never logged in/updated). Node on 8085 stopped. The ticket DELETE removed 50 rows - more than my last test
+  left; tickets referencing my zz_test users or my ffffffff showtime were all removed (FK required for user deletion). If
+  another agent attached its own test tickets to my zz_test users, those were deleted too. Tickets table started at 0 rows,
+  so no real data was affected. Remaining ZZ_TEST_CAT_*/ "ZZ_TEST Room ..." / dddddddd-* rows belong to other agents.

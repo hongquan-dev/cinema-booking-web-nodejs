@@ -1,0 +1,108 @@
+import { useEffect, useState } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import HeaderClient from '../../../components/user/navigation/HeaderClient';
+import Footer from '../../../components/user/navigation/Footer';
+import paymentApi from '../../../services/paymentApi';
+import { Loader2, CheckCircle, XCircle } from 'lucide-react';
+
+const PaymentResult = () => {
+    const [searchParams] = useSearchParams();
+    const navigate = useNavigate();
+    const [loading, setLoading] = useState(true);
+    const [status, setStatus] = useState('');
+
+    const responseCode = searchParams.get('vnp_ResponseCode');
+    const txnRef = searchParams.get('vnp_TxnRef');
+
+    useEffect(() => {
+        const checkResult = async () => {
+            // 1. If user cancels the payment
+            if (responseCode === '24') {
+                navigate('/showtimes');
+                return;
+            }
+
+            // 2. If user completes payment, verify with backend
+            if (txnRef && responseCode) {
+                try {
+                    const res = await paymentApi.verifyPayment(txnRef, responseCode);
+                    if (res && res.status === 'SUCCESS') {
+                        setStatus('SUCCESS');
+                    } else {
+                        setStatus('FAILED');
+                    }
+                } catch (error) {
+                    console.error("Error verifying payment:", error);
+                    setStatus('FAILED');
+                } finally {
+                    setLoading(false);
+                }
+            } else {
+                setStatus('FAILED');
+                setLoading(false);
+            }
+        };
+
+        checkResult();
+    }, [searchParams, responseCode, txnRef, navigate]);
+
+    return (
+        <div className="flex flex-col min-h-screen bg-[#060b11] text-white">
+            <HeaderClient />
+
+            <main className="flex-grow flex items-center justify-center py-6 px-4">
+                {loading ? (
+                    <div className="flex flex-col items-center justify-center text-center py-8 px-4">
+                        <Loader2 className="animate-spin text-red-500 mb-4" size={40} />
+                        <h5 className="text-slate-800 font-medium mb-1 text-md">Đang đối soát kết quả</h5>
+                        <p className="text-slate-500 text-md max-w-xs">
+                            Hệ thống đang xử lý giao dịch. Vui lòng không đóng trình duyệt.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="w-full max-w-md bg-[#1A1D23] rounded-2xl p-8 shadow-2xl border border-gray-800">
+                        {status === 'SUCCESS' && (
+                            <div className="text-center">
+                                <div className="flex justify-center mb-6">
+                                    <div className="bg-green-500/10 p-4 rounded-full">
+                                        <CheckCircle className="w-8 h-8 md:w-12 md:h-12 text-green-500" />
+                                    </div>
+                                </div>
+                                <h2 className="text-lg md:text-xl font-bold text-green-400 mb-2">Thanh Toán Thành Công!</h2>
+                                <p className="text-gray-400 mb-6 text-sm md:text-md">Vé của bạn đã được đặt thành công. Chúc bạn xem phim vui vẻ!</p>
+                                <button
+                                    onClick={() => navigate('/my-tickets')}
+                                    className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-3 rounded-lg transition-all active:scale-95 shadow-lg cursor-pointer"
+                                >
+                                    Xem các vé đã đặt
+                                </button>
+                            </div>
+                        )}
+
+                        {status === 'FAILED' && (
+                            <div className="text-center">
+                                <div className="flex justify-center mb-6">
+                                    <div className="bg-red-500/10 p-4 rounded-full">
+                                        <XCircle className="w-8 h-8 md:w-12 md:h-12 text-red-500" />
+                                    </div>
+                                </div>
+                                <h2 className="text-lg md:text-xl font-bold text-red-400 mb-2">Thanh Toán Thất Bại</h2>
+                                <p className="text-gray-400 mb-6 text-sm md:text-md">Có lỗi xảy ra hoặc giao dịch không hoàn tất thành công.</p>
+                                <button
+                                    onClick={() => navigate('/homepage')}
+                                    className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-3 rounded-lg transition-all active:scale-95 shadow-lg cursor-pointer"
+                                >
+                                    Quay lại trang chủ
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </main>
+
+            <Footer />
+        </div>
+    );
+};
+
+export default PaymentResult;

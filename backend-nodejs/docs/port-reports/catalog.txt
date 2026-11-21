@@ -1,0 +1,79 @@
+CATALOG port - details
+======================
+
+Files (src/modules/catalog/):
+  catalog.module.ts
+  cinema/{cinema.controller.ts,cinema.service.ts}
+  room/{room.controller.ts,room.service.ts,dto/seat-response.ts}
+  movie/{admin-movie.controller.ts,user-movie.controller.ts,movie.service.ts,dto/movie-list-response.ts}
+  post/{post.controller.ts,post.service.ts}
+  movie-show-date/{movie-show-date.controller.ts,movie-show-date.service.ts}
+  shared/jackson.ts          streaming Jackson 2.18 re-implementation (tokenizer + bean binder, exact messages/locations)
+  shared/java-types.ts       Jackson views of Movie/Post/Cinema/Room/Seat/MovieShowDate (+ enum key orders)
+  shared/hibernate.ts        Spring/Hibernate flush-error messages ("could not execute statement [...] [sql]; SQL [...]; constraint [...]")
+  shared/spring-binding.ts   @RequestBody / @RequestPart / multipart limits / Spring Data LIKE escaping
+  shared/cloudinary-errors.ts  Node Cloudinary failures -> Java IOException messages
+  shared/iso-date.pipe.ts    @DateTimeFormat(iso=DATE) LocalDate param
+  shared/java.ts             String.trim, merge/NPE/stale-state messages, IllegalArgumentException
+
+Endpoints:
+  POST/GET /api/admin/cinemas, GET /api/admin/cinemas/oldest-id, GET/PUT/DELETE /api/admin/cinemas/{id}
+  POST/GET /api/admin/rooms/cinemas/{cinemaId}, GET/PUT/DELETE /api/admin/rooms/{id},
+  POST /api/admin/rooms/{id}/generate-seats, GET /api/admin/rooms/{id}/seats, PUT /api/admin/rooms/seats/bulk-update
+  POST/GET /api/admin/movies, GET/PUT/DELETE /api/admin/movies/{id} (multipart parts "movie" + "file"), GET /api/movies/coming-soon
+  POST/GET /api/admin/posts, GET/PUT/DELETE /api/admin/posts/{id} (multipart parts "post" + "file")
+  POST/GET /api/admin/movie-show-dates, PUT/DELETE /api/admin/movie-show-dates/{id}, DELETE /api/admin/movie-show-dates/all
+
+Parity runs (Java 8081 vs Node 8083, JSON normalized for uuids/timestamps/key order):
+  cat-cases-read.mjs   187 cases, 0 diffs (lists/paging/search/escaping, not-found, bad uuid/int/enum/date params,
+                       ~60 Jackson error messages for "movie"/"post" parts incl. syntax errors and line/column,
+                       DB constraint errors, stale-id merge, multipart part missing/plain field/not multipart, auth)
+  cat-cases-write.mjs  61 cases, 0 diffs (create/update/merge-by-POST/delete flows of cinemas, rooms+seat generation,
+                       dimension change regeneration, bulk seat update incl. rollback, movies, posts, FK errors)
+  cat-cloud.sh         Cloudinary failure paths: messages identical except the IP order inside
+                       "Connect to api.cloudinary.com:443 [...]" which rotates on BOTH backends (round-robin DNS).
+  Not runtime-tested: DELETE /api/admin/movie-show-dates/all (would wipe real data) and any show-date write that
+  succeeds (records have no name/title -> not allowed by the ZZ_TEST rule); only their error paths were compared.
+
+JAVA-PARITY quirks (Java file:line -> behaviour):
+  - AdminMovieController.java:34-36,112-114 / PostController.java:35-37,101-103: bare `new ObjectMapper()` +
+    JavaTimeModule: FAIL_ON_UNKNOWN_PROPERTIES on (unknown key -> 500 with full Jackson message incl.
+    "known properties" list, line/column, reference chain); lenient java.time: "...Z" LocalDateTime accepted
+    (frontend sends createdAt as new Date().toJSON()), releaseDate @JsonFormat("yyyy-MM-dd") SMART resolver
+    (2027-02-30 -> 2027-02-28), epoch-day ints and [y,m,d] arrays accepted; numbers coerced to String with raw
+    text ("2.50"), "12"/" 12 "/1.7 -> Integer, "" -> null; enums case-sensitive, "" fails, " DRAFT" and "1" ok.
+  - All services' save(entity-with-id) (CinemaService:20, RoomService:42, MovieService:42, PostService:37,
+    MovieShowDateService:create): em.merge -> unknown id = "Row was updated or deleted by another transaction
+    (or unsaved-value mapping was incorrect): [..Entity#id]", known id = overwrite that row (createdAt -> null).
+  - Statements are flushed at commit, outside the services' try/catch: DB errors are never wrapped with
+    "System error ..." prefixes; FK/not-null/too-long messages reproduced from the pg error + Hibernate SQL text;
+    not-null "constraint [name\" of relation \"rooms]" template quirk (hibernate.ts).
+  - Room.java @PrePersist: body "totalSeats": null -> NPE message (RoomService.createRoom).
+  - RoomService.deleteRoom / CinemaService.deleteCinema: no cascades -> rooms with seats and cinemas with rooms can
+    never be deleted (404 FK message).
+  - Flush order (inserts -> updates -> deletes) kept for seat regeneration and bulk update (all lookups first).
+  - RoomService.updateSeats: missing JSON keys keep Seat initializers (seatType STANDARD, isActive true,
+    colorCode #CBD5E1); null element -> NPE message; missing id -> "The given id must not be null".
+  - RoomService.updateRoom: missing roomType -> "2D" (Room initializer).
+  - PostRepository.searchPosts: LIKE without escaping ('%'/'_' are wildcards); Spring Data derived
+    ...ContainingIgnoreCase (cinemas/rooms/movies) escapes them.
+  - AdminMovieController.getMovies: "No movies with name: null were found" when search absent.
+  - MovieShowDateService.updateShowDate: findByShowDate Optional -> duplicates give
+    "Query did not return a unique result: N results were returned".
+  - Cloudinary unreachable -> IOException branch messages ("Image upload failed: Connect to ... failed: Connection timed out").
+
+Shared-code issues (worked around locally, not edited):
+  1. Express routing is case-insensitive: GET /api/admin/CINEMAS -> 200 on Node, 401 on Java (Spring is
+     case-sensitive). Fix globally in main.ts: app.set('case sensitive routing', true).
+  2. CloudinaryService.destroy(): the Node SDK rejects with a plain object, so the rethrown message is
+     "[object Object]" and the cause is lost (handled in shared/cloudinary-errors.ts by treating it as a
+     connection failure). Better: keep err.error?.message / http_code.
+  3. CloudinaryService.upload() drops error codes (only message survives); mapping relies on "Request Timeout".
+  4. LocalDatePipe accepted impossible dates and no ISO offset ("2026-11-21Z" is accepted by Spring's ISO.DATE);
+     used own IsoDateParamPipe (coordinator says the shared pipe is being fixed).
+
+Known residual differences:
+  - Timestamps: Java LocalDateTime.now() has nanosecond precision in create responses, Node milliseconds.
+  - @RequestBody endpoints parse via express.json then re-serialize: raw number text (1.50 vs 1.5) and duplicate
+    keys are not preserved (only matters for String fields bound from numbers; no frontend impact).
+  - Exotic Jackson errors (truncation of very long tokens, 24-char base64 UUIDs, some EOF variants) approximated.

@@ -1,0 +1,38 @@
+@import "tailwindcss";
+
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&display=swap');
+
+@theme {
+    --font-sans: "Montserrat", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
+    --font-montserrat: "Montserrat", sans-serif;
+}
+
+html:has(.client-layout) {
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: #dc2626 #060b11;
+}
+
+html:has(.client-layout) ::-webkit-scrollbar {
+    width: 8px;
+}
+
+html:has(.client-layout) ::-webkit-scrollbar-track {
+    background: #060b11;
+}
+
+html:has(.client-layout) ::-webkit-scrollbar-thumb {
+    background: #374151;
+    border-radius: 10px;
+}
+
+html:has(.client-layout) ::-webkit-scrollbar-thumb:hover {
+    background: #dc2626;
+}
+
+select option {
+    padding: 10px;
+    background: white;
+    color: #374151;
+}
