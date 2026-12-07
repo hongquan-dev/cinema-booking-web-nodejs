@@ -10,7 +10,9 @@ import 'swiper/css/pagination';
 import HeaderClient from '../../components/user/navigation/HeaderClient';
 import Footer from '../../components/user/navigation/Footer';
 import MoviePreviewCard from '../../components/user/card/MoviePreviewCard';
-import authApi from '../../services/authApi';
+import { bootstrapSession } from '../../auth/session';
+import { getSession } from '../../auth/sessionStore';
+import { ROLE_ADMIN } from '../../auth/authLogic';
 import showtimeApi from '../../services/showtimeApi';
 import movieApi from '../../services/movieApi';
 import postApi from '../../services/postApi';
@@ -50,30 +52,16 @@ const HomePage = () => {
     }, [bannerIndex]);
 
     useEffect(() => {
+        // The session is restored once per page load (refresh cookie + GET /api/users/me, see AuthSession);
+        // the role comes from the server, never from localStorage (OWASP A01-10).
+        let cancelled = false;
         const autoLogIn = async () => {
-            // the refresh token is an HttpOnly cookie (OWASP A04-1): only try when a session was opened here
-            if (!localStorage.getItem('role')) return;
-
-            try {
-                const response = await authApi.refresh();
-
-                // Save new access token
-                localStorage.setItem('accessToken', response.accessToken);
-                const role = localStorage.getItem('role');
-
-                if (role === 'ROLE_ADMIN') {
-                    navigate('/admin/dashboard/overview');
-                } else {
-                    return;
-                }
-            }
-            catch (error) {
-                // only a rejected refresh cookie ends the session; network/server errors keep it
-                if (error.response?.status === 401) localStorage.clear();
-            }
-        }
+            await bootstrapSession();
+            if (!cancelled && getSession().user?.role === ROLE_ADMIN) navigate('/admin/dashboard/overview');
+        };
 
         autoLogIn();
+        return () => { cancelled = true; };
     }, []);
 
     const [currentDate, setCurrentDate] = useState(null);

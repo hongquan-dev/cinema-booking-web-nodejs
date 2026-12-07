@@ -142,7 +142,7 @@ describe('POST /api/auth/login (OWASP A05-4)', () => {
     const { controller, authService } = makeAuth();
     const logIn = jest.spyOn(authService, 'logIn').mockRejectedValue(new Error('stop'));
     await controller.signIn({ username: 'alice', password: `it's;<ok>"` }, fakeRes);
-    expect(logIn).toHaveBeenCalledWith('alice', `it's;<ok>"`);
+    expect(logIn).toHaveBeenCalledWith('alice', `it's;<ok>"`, null, 'unknown');
   });
 });
 

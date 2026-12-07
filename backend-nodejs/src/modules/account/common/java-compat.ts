@@ -1,4 +1,5 @@
 import * as bcrypt from 'bcryptjs';
+import { appConfig } from '../../../config';
 
 /**
  * Small re-implementations of JDK / Spring behaviour that the ACCOUNT group depends on
@@ -208,12 +209,33 @@ export function javaUuidFromString(name: string | null): string {
 // ---------------------------------------------------------------------------------------------
 const BCRYPT_PATTERN = /^\$2(a|y|b)?\$(\d\d)\$[./0-9A-Za-z]{53}/;
 
-/** passwordEncoder.encode(raw) */
-export function bcryptEncode(raw: string | null): string {
+export const BCRYPT_COST_DEFAULT = 12;
+export const BCRYPT_COST_MIN = 10;
+export const BCRYPT_COST_MAX = 14;
+
+/** OWASP A04-6: BCRYPT_COST (default 12) clamped to 10..14; a non-integer value means the default. */
+export function bcryptCost(raw: string | undefined = appConfig.bcryptCost): number {
+  const v = (raw ?? '').trim();
+  if (!/^\d+$/.test(v)) return BCRYPT_COST_DEFAULT;
+  return Math.min(BCRYPT_COST_MAX, Math.max(BCRYPT_COST_MIN, Number(v)));
+}
+
+/**
+ * passwordEncoder.encode(raw).
+ * OWASP A04-6 (deviates from Java's strength 10): cost = BCRYPT_COST (default 12). Spring's BCryptPasswordEncoder
+ * verifies any cost, so these hashes still work with the Java backend.
+ */
+export function bcryptEncode(raw: string | null, cost: number = bcryptCost()): string {
   if (raw == null) throw new JavaIllegalArgumentException('rawPassword cannot be null');
-  // JAVA-PARITY: Spring's BCryptPasswordEncoder writes "$2a$10$..." hashes; bcryptjs defaults to "$2b$".
-  const salt = bcrypt.genSaltSync(10).replace(/^\$2b\$/, '$2a$');
+  // JAVA-PARITY: Spring's BCryptPasswordEncoder writes "$2a$NN$..." hashes; bcryptjs defaults to "$2b$".
+  const salt = bcrypt.genSaltSync(cost).replace(/^\$2b\$/, '$2a$');
   return bcrypt.hashSync(raw, salt);
+}
+
+/** OWASP A04-6: true when a valid bcrypt hash uses a lower cost than the configured one (re-hash on login). */
+export function bcryptNeedsRehash(encoded: string | null, cost: number = bcryptCost()): boolean {
+  const m = encoded == null ? null : BCRYPT_PATTERN.exec(encoded);
+  return m != null && Number(m[2]) < cost;
 }
 
 /** passwordEncoder.matches(raw, encoded) */

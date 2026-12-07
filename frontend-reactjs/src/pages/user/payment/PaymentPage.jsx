@@ -9,6 +9,14 @@ import momoLogo from '../../../assets/payment_method_logo/momo_logo.jpg';
 import useConfirm from '../../../hooks/useConfirm';
 import useNotification from '../../../hooks/useNotification';
 import paymentApi from '../../../services/paymentApi';
+import userApi from '../../../services/userApi';
+import { getSession } from '../../../auth/sessionStore';
+import { ROLE_ADMIN } from '../../../auth/authLogic';
+import { getErrorCode, getErrorMessage } from '../../../utils/errorMessage';
+import { parsePaymentHosts, safePaymentUrl } from '../../../utils/paymentUrl';
+
+// OWASP A01 (open redirect): only https URLs on the payment gateway hosts are followed
+const PAYMENT_HOSTS = parsePaymentHosts(import.meta.env.VITE_PAYMENT_HOSTS);
 
 const PaymentPage = () => {
     const location = useLocation();
@@ -52,8 +60,9 @@ const PaymentPage = () => {
 
     const handleConfirmPayment = async () => {
         try {
-            const userId = localStorage.getItem('userId');
-            if (!userId) {
+            // OWASP A01-10: logged-in state and role come from the server-confirmed in-memory session
+            const session = getSession();
+            if (session.status !== 'authenticated') {
                 const isConfirmed = await confirm(
                     "Chưa đăng nhập",
                     "Vui lòng đăng nhập để thực hiện chức năng này",
@@ -71,9 +80,7 @@ const PaymentPage = () => {
                 return;
             }
             const seatIds = selectedSeats.map(seat => seat.id);
-            const role = localStorage.getItem('role');
-
-            if (role === 'ROLE_ADMIN') {
+            if (session.user?.role === ROLE_ADMIN) {
                 await notify('Không thành công', 'Bạn không có quyền thực hiện chức năng này', 'error');
                 return;
             }
@@ -97,15 +104,39 @@ const PaymentPage = () => {
                 try {
                     const res = await paymentApi.createPaymentUrl(payload);
 
-                    if (res && res.paymentUrl) {
-                        window.location.href = res.paymentUrl;
+                    const paymentUrl = res && res.paymentUrl ? safePaymentUrl(res.paymentUrl, PAYMENT_HOSTS) : null;
+                    if (paymentUrl) {
+                        window.location.href = paymentUrl;
+                    } else if (res && res.paymentUrl) {
+                        await notify('Lỗi xảy ra', 'Đường dẫn thanh toán không hợp lệ, vui lòng thử lại sau', 'error');
                     } else {
                         await notify('Lỗi xảy ra', 'Không thể khởi tạo đường dẫn thanh toán từ hệ thống', 'error');
                     }
                 } catch (error) {
-                    console.error('Error creating payment URL:', error);
-                    const message = typeof error?.response?.data === 'string' ? error.response.data : null;
-                    await notify('Lỗi hệ thống', message || 'Có lỗi xảy ra trong quá trình thanh toán', 'error');
+                    const code = getErrorCode(error);
+                    // OWASP A07-6 / A06-10: server từ chối (403) tài khoản chưa xác thực email hoặc tài khoản quản trị
+                    if (error?.response?.status === 403 && code === 'EMAIL_NOT_VERIFIED') {
+                        const resend = await confirm(
+                            'Chưa xác thực email',
+                            'Bạn cần xác thực email trước khi đặt vé. Gửi lại email xác thực ngay bây giờ?',
+                            'info'
+                        );
+                        if (resend) {
+                            try {
+                                await userApi.requestMyVerification();
+                                await notify('Đã gửi email', 'Vui lòng kiểm tra hộp thư và bấm vào liên kết xác thực, sau đó đặt vé lại.', 'success');
+                            } catch {
+                                await notify('Thất bại', 'Không thể gửi email xác thực. Vui lòng thử lại sau.', 'error');
+                            }
+                        }
+                        return;
+                    }
+                    if (error?.response?.status === 403 && code === 'ADMIN_CANNOT_BOOK') {
+                        await notify('Không thành công', getErrorMessage(error), 'error');
+                        return;
+                    }
+                    // OWASP A10-14: never show raw server data (only short 4xx business messages)
+                    await notify('Lỗi hệ thống', getErrorMessage(error, 'Có lỗi xảy ra trong quá trình thanh toán'), 'error');
                 }
             }
 
@@ -113,8 +144,7 @@ const PaymentPage = () => {
                 // Vé chỉ được tạo qua cổng thanh toán (OWASP A06-2) - các phương thức khác chưa hỗ trợ.
                 await notify('Chưa hỗ trợ', 'Phương thức thanh toán này hiện chưa được hỗ trợ, vui lòng chọn VNPAY', 'info');
             }
-        } catch (error) {
-            console.error('Error confirming payment:', error);
+        } catch {
             await notify('Lỗi kết nối', 'Có lỗi xảy ra trong quá trình kết nối cổng thanh toán', 'error');
         }
     };

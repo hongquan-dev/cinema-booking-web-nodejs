@@ -116,7 +116,7 @@ export function hibernateStatementError(e: unknown, hibernateSql: string): unkno
   if (d.where) psql += `\n  Where: ${d.where}`;
   let msg = `could not execute statement [${psql}] [${hibernateSql}]; SQL [${hibernateSql}]`;
   if (d.code.startsWith('23')) msg += `; constraint [${constraintName(d.code, psql)}]`;
-  return new Error(msg);
+  return new Error(msg, { cause: e }); // cause: lets clientMessage() mask it (OWASP A10-11)
 }
 
 /** Helpful NullPointerException messages (JDK 21) for the null cases reachable in this group. */

@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { messageOf } from '../../../common/errors';
+import { clientMessage } from '../../../common/errors';
 import { IntPipe, OptionalPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
 import { ROOM_BEAN, SEAT_BEAN } from '../shared/java-types';
@@ -22,7 +22,7 @@ export class RoomController {
       response.data = savedRoom;
       return ResponseEntity.status(201, response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(400, response);
     }
   }
@@ -45,7 +45,7 @@ export class RoomController {
       response.pageSize = roomPage.getSize();
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -60,7 +60,7 @@ export class RoomController {
       response.message = 'Update seat layout successfully';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(400, response);
     }
   }
@@ -74,7 +74,7 @@ export class RoomController {
       response.data = room;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -89,7 +89,7 @@ export class RoomController {
       response.data = updatedRoom;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(400, response);
     }
   }
@@ -102,7 +102,7 @@ export class RoomController {
       response.message = 'Room deleted successfully';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -115,7 +115,7 @@ export class RoomController {
       response.message = 'Seats generated successfully for this room';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -129,7 +129,7 @@ export class RoomController {
       response.data = seats;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }

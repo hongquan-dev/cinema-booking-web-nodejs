@@ -54,6 +54,24 @@ const userApi = {
         return axiosClient.post("/api/users/me/send-verification");
     },
 
+    // OWASP A07-9: TOTP two-factor authentication of the logged-in user
+    getMyMfaStatus: () => {
+        return axiosClient.get("/api/users/me/mfa");
+    },
+
+    // Needs the current password (a stolen session alone cannot enrol another authenticator)
+    setupMyMfa: (currentPassword) => {
+        return axiosClient.post("/api/users/me/mfa/setup", { currentPassword });
+    },
+
+    enableMyMfa: (code) => {
+        return axiosClient.post("/api/users/me/mfa/enable", { code });
+    },
+
+    disableMyMfa: (currentPassword, code) => {
+        return axiosClient.post("/api/users/me/mfa/disable", { currentPassword, code });
+    },
+
     verifyUser: (token) => {
         return axiosClient.get("/api/admin/users/verify", {
             params: {

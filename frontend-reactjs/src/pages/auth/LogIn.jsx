@@ -3,6 +3,12 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { X, Eye, EyeOff } from 'lucide-react';
 import useNotification from '../../hooks/useNotification.jsx';
 import authApi from '../../services/authApi';
+import { startSession } from '../../auth/session';
+import { ROLE_ADMIN } from '../../auth/authLogic';
+import {
+    classifyLoginError, isValidOtpCode, normalizeOtp,
+    LOGIN_LOCKED, LOGIN_MFA_REQUIRED, LOGIN_NETWORK, LOGIN_INVALID,
+} from '../../auth/mfaLogic';
 import bgAuth from '../../assets/background_auth.jpg';
 
 const Login = () => {
@@ -18,6 +24,9 @@ const Login = () => {
         password: '',
         rememberMe: false,
     });
+    // OWASP A07-9: second step (TOTP) shown after 401 {code: "MFA_REQUIRED"}
+    const [mfaStep, setMfaStep] = useState(false);
+    const [otp, setOtp] = useState('');
 
     // Update state when input changes
     const handleChange = (e) => {
@@ -26,6 +35,11 @@ const Login = () => {
             ...loginData,
             [name]: type === 'checkbox' ? checked : value
         });
+        // other credentials -> back to step 1
+        if (mfaStep && (name === 'username' || name === 'password')) {
+            setMfaStep(false);
+            setOtp('');
+        }
     };
 
     // Handle login logic
@@ -38,19 +52,20 @@ const Login = () => {
             notify('Lỗi đăng nhập', 'Vui lòng điền đầy đủ tên đăng nhập và mật khẩu');
             return;
         }
+        if (mfaStep && !isValidOtpCode(otp)) {
+            notify('Lỗi đăng nhập', 'Mã xác thực gồm đúng 6 chữ số');
+            return;
+        }
 
         try {
-            const response = await authApi.login(username, password, rememberMe);
+            const response = await authApi.login(username, password, rememberMe, mfaStep ? normalizeOtp(otp) : undefined);
 
-            // Save the access token; the refresh token is an HttpOnly cookie set by the backend (OWASP A04-1)
-            localStorage.setItem('accessToken', response.accessToken);
-            localStorage.setItem('role', response.role);
-            localStorage.setItem('userId', response.data.id);
-            localStorage.setItem('username', response.data.username);
-            localStorage.setItem('fullName', response.data.fullName);
+            // OWASP A04-1: the access token stays in memory; the refresh token is an HttpOnly cookie set by the backend.
+            // OWASP A01-10: the role used by the route guards comes from GET /api/users/me, not from the client.
+            const me = await startSession(response.accessToken);
             localStorage.setItem('isSidebarOpen', true);
 
-            if (response.role === 'ROLE_ADMIN') {
+            if (me.role === ROLE_ADMIN) {
                 navigate('/admin/dashboard/overview');
             } else {
                 const originPath = location.state?.from;
@@ -63,10 +78,23 @@ const Login = () => {
                 }
             }
         } catch (error) {
+            const kind = classifyLoginError(error);
+            if (kind === LOGIN_MFA_REQUIRED) {
+                setMfaStep(true);
+                setOtp('');
+                notify('Xác thực hai bước', 'Nhập mã 6 số từ ứng dụng Authenticator để tiếp tục', 'info');
+                return;
+            }
             // 429: rate limit or temporary account lockout (OWASP A07-1)
-            notify('Đăng nhập thất bại', error.response?.status === 429
+            const message = kind === LOGIN_LOCKED
                 ? 'Bạn đã đăng nhập sai quá nhiều lần, vui lòng thử lại sau ít phút'
-                : 'Tên đăng nhập hoặc mật khẩu không chính xác', 'info');
+                : kind === LOGIN_NETWORK
+                    ? 'Không thể kết nối tới máy chủ, vui lòng thử lại'
+                    : kind === LOGIN_INVALID
+                        ? (mfaStep ? 'Thông tin đăng nhập hoặc mã xác thực không chính xác' : 'Tên đăng nhập hoặc mật khẩu không chính xác')
+                        : 'Đã có lỗi xảy ra, vui lòng thử lại';
+            if (mfaStep) setOtp('');
+            notify('Đăng nhập thất bại', message, 'info');
         }
     };
 
@@ -149,6 +177,27 @@ const Login = () => {
                         </div>
                     </div>
 
+                    {/* OWASP A07-9: TOTP code (second step) */}
+                    {mfaStep && (
+                        <div>
+                            <label htmlFor="otp" className="block text-sm font-medium mb-2">Mã xác thực (6 số)</label>
+                            <input
+                                id="otp"
+                                type="text"
+                                name="otp"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                maxLength={7}
+                                autoFocus
+                                value={otp}
+                                onChange={(e) => setOtp(e.target.value.replace(/[^\d ]/g, ''))}
+                                placeholder="123456"
+                                className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 tracking-widest focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                            />
+                            <p className="text-xs text-gray-400 mt-1">Mở ứng dụng Authenticator và nhập mã hiện tại của CinemaBooking.</p>
+                        </div>
+                    )}
+
                     {/* Remember password */}
                     <div className="flex items-center">
                         <input
@@ -169,7 +218,7 @@ const Login = () => {
                         type="submit"
                         className="w-full bg-linear-to-r from-red-600 to-red-400 hover:from-red-500 hover:to-red-300 text-white font-semibold py-3 px-4 rounded-full mt-2 transition-all transform active:scale-95 shadow-lg cursor-pointer"
                     >
-                        Đăng nhập
+                        {mfaStep ? 'Xác nhận' : 'Đăng nhập'}
                     </button>
                 </form>
 

@@ -1,8 +1,10 @@
 import { Component } from 'react';
+import { reportClientError } from '../../utils/clientErrorReporter';
 
 /**
  * OWASP A10-12: a render error shows a fallback page instead of a blank screen.
  * Error details are only written to the console, never shown to the user.
+ * OWASP A09-8: the error is also reported (pathname only, truncated, rate limited) to POST /api/client-errors.
  */
 export default class ErrorBoundary extends Component {
     constructor(props) {
@@ -16,6 +18,7 @@ export default class ErrorBoundary extends Component {
 
     componentDidCatch(error, info) {
         console.error('Unhandled render error', error, info?.componentStack);
+        reportClientError(error, { component: info?.componentStack });
     }
 
     render() {

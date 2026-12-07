@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Query, Req } from '@nestjs/common';
+import { clientMessage } from '../../../common/errors';
 import type { Request } from 'express';
 import { CurrentUser } from '../../../auth/current-user.decorator';
 import { ResponseEntity } from '../../../common/response-entity';
@@ -7,7 +8,7 @@ import type { User } from '../../../entities/user.entity';
 import { JsonBody } from '../common/jackson';
 import { isIllegalArgument, javaMessageOf } from '../common/java-compat';
 import { validateCreatePayment } from './dto/create-payment.dto';
-import { PaymentService } from './payment.service';
+import { PaymentForbiddenError, PaymentService } from './payment.service';
 
 /** Port of controllers/user/PaymentController.java */
 @Controller('api/payment')
@@ -16,7 +17,8 @@ export class PaymentController {
 
   /**
    * OWASP A06-1/A01-8 (deviates from Java): body is { showtimeId, seatIds } only - the buyer is the JWT user and
-   * the amount is computed server-side; `userId` / `totalPrice` are ignored. Errors: 400 + plain message.
+   * the amount is computed server-side; `userId` / `totalPrice` are ignored. Errors: 400 + plain message;
+   * 403 {message, code: ADMIN_CANNOT_BOOK | EMAIL_NOT_VERIFIED} for an admin account or an unverified email.
    */
   @Post('create-url')
   async createPaymentUrl(
@@ -30,8 +32,10 @@ export class PaymentController {
       const paymentUrl = await this.paymentService.createPaymentUrl(dto, user, request);
       return ResponseEntity.ok({ paymentUrl });
     } catch (e) {
+      // OWASP A06-10/A07-6 (NOT IN JAVA): admin account or unverified email -> 403 {message, code}
+      if (e instanceof PaymentForbiddenError) return ResponseEntity.status(403, { message: e.message, code: e.code });
       if (e instanceof ValidationError) return ResponseEntity.badRequest(e.message);
-      if (isIllegalArgument(e)) return ResponseEntity.badRequest(javaMessageOf(e));
+      if (isIllegalArgument(e)) return ResponseEntity.badRequest(clientMessage(e, javaMessageOf));
       throw e; // OWASP A02-7/A10-11: unexpected -> 500 + generic message, details only in the log (SpringErrorFilter)
     }
   }

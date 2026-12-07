@@ -19,6 +19,18 @@ export const appConfig = {
   get pythonAiUrl() { return env('APP_PYTHON_AI_URL', 'http://localhost:8000'); },
   /** jwt.secret */
   get jwtSecret() { return env('JWT_SECRET'); },
+  /** OWASP A04-8: `iss` claim written into and required from every token */
+  get jwtIssuer() { return env('JWT_ISSUER', 'cinema-booking-api'); },
+  /** OWASP A04-8: `aud` claim written into and required from every token */
+  get jwtAudience() { return env('JWT_AUDIENCE', 'cinema-booking-web'); },
+  /** OWASP A04-6: raw BCRYPT_COST (clamped to 10..14, default 12, by bcryptCost() in java-compat.ts) */
+  get bcryptCost() { return env('BCRYPT_COST', ''); },
+  /** OWASP A10-B2: raw HTTP_REQUEST_TIMEOUT_MS (parsed by buildHttpServerTimeouts, default 30000) */
+  get httpRequestTimeoutMs() { return env('HTTP_REQUEST_TIMEOUT_MS', ''); },
+  /** OWASP A07-9: base64 32-byte key encrypting TOTP secrets (unset = MFA endpoints answer 503) */
+  get mfaEncryptionKey() { return env('MFA_ENCRYPTION_KEY', ''); },
+  /** OWASP A07-9: when true, an admin without MFA gets 403 MFA_SETUP_REQUIRED on /api/admin/** (default false) */
+  get adminMfaRequired() { return env('ADMIN_MFA_REQUIRED', 'false').trim().toLowerCase() === 'true'; },
   /** spring.servlet.multipart.max-file-size */
   get maxFileSizeBytes() { return Number(env('MAX_FILE_SIZE_MB', '5')) * 1024 * 1024; },
   /** OWASP A02-4: comma-separated exact frontend origins (unset = http://localhost:5173, see http-security.ts) */
@@ -38,6 +50,15 @@ export const appConfig = {
   get logFormat() { return env('LOG_FORMAT', 'json'); },
   /** OWASP A10-4: timeout (ms) of every call to an external service (AI chatbot, Cloudinary) */
   get externalTimeoutMs() { return Number(env('EXTERNAL_TIMEOUT_MS', '10000')) || 10000; },
+  /** OWASP A09-7: Slack-compatible incoming webhook for SECURITY_ALERT lines (unset = disabled; https in production) */
+  get alertWebhookUrl() { return env('ALERT_WEBHOOK_URL', '').trim(); },
+  /** OWASP A09-7: at most one webhook POST per alert rule per this many ms (default 300000 = 5 minutes) */
+  get alertWebhookMinIntervalMs() {
+    const n = Number(env('ALERT_WEBHOOK_MIN_INTERVAL_MS', '300000'));
+    return Number.isFinite(n) && n >= 0 ? n : 300_000;
+  },
+  /** OWASP A09-7: timeout (ms) of one webhook POST (default 3000) */
+  get alertWebhookTimeoutMs() { return Number(env('ALERT_WEBHOOK_TIMEOUT_MS', '3000')) || 3000; },
 
   db: {
     get host() { return env('DB_HOST', 'localhost'); },

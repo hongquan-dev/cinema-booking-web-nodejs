@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { messageOf } from '../../../common/errors';
+import { clientMessage } from '../../../common/errors';
 import { EnumPipe, IntPipe, StringPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
 import { CustomerType, DayType, MovieFormat, SeatType } from '../../../entities';
@@ -27,7 +27,7 @@ export class TicketPriceController {
       response.data = saved;
       return ResponseEntity.status(201, response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.internalServerError(response);
     }
   }
@@ -45,7 +45,7 @@ export class TicketPriceController {
       response.pageSize = pricePage.getSize();
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.internalServerError(response);
     }
   }
@@ -68,7 +68,7 @@ export class TicketPriceController {
       response.data = priceConfig;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error calculating price: ' + messageOf(e);
+      response.message = 'Error calculating price: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -83,7 +83,7 @@ export class TicketPriceController {
       response.data = updated;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Update failed: ' + messageOf(e);
+      response.message = 'Update failed: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -96,7 +96,7 @@ export class TicketPriceController {
       response.message = 'Deleted successfully';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Delete failed: ' + messageOf(e);
+      response.message = 'Delete failed: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }

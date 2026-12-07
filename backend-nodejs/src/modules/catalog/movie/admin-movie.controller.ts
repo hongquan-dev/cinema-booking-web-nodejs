@@ -1,13 +1,13 @@
 import { Controller, Delete, Get, Param, Post, Put, Query, Req, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
-import { isRuntimeException, messageOf } from '../../../common/errors';
+import { clientMessage, isRuntimeException } from '../../../common/errors';
 import { IntPipe, OptionalPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
 import { readValueStrict } from '../shared/jackson';
 import { IllegalArgumentException } from '../shared/java';
 import { MOVIE_BEAN } from '../shared/java-types';
-import { MULTIPART_LIMITS, optionalFilePart, requiredStringPart, requireMultipart } from '../shared/spring-binding';
+import { MULTIPART_LIMITS, optionalFilePart, rejectNonImage, requiredStringPart, requireMultipart } from '../shared/spring-binding';
 import { MovieService } from './movie.service';
 
 /** Port of controllers/admin/AdminMovieController.java */
@@ -21,6 +21,8 @@ export class AdminMovieController {
     requireMultipart(req);
     const movieJson = requiredStringPart(req, files, 'movie');
     const file = optionalFilePart(files, 'file');
+    const notImage = rejectNonImage(file);
+    if (notImage) return notImage;
     const response: Record<string, unknown> = {};
     try {
       // JAVA-PARITY: `new ObjectMapper()` + JavaTimeModule, NOT Spring's mapper: unknown JSON properties
@@ -33,7 +35,7 @@ export class AdminMovieController {
       response.data = savedMovie;
       return ResponseEntity.status(201, response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -63,10 +65,10 @@ export class AdminMovieController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (e instanceof IllegalArgumentException) {
-        response.message = 'Invalid parameters: ' + messageOf(e);
+        response.message = 'Invalid parameters: ' + clientMessage(e);
         return ResponseEntity.status(400, response);
       }
-      response.message = 'Could not fetch movie list: ' + messageOf(e);
+      response.message = 'Could not fetch movie list: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -81,10 +83,10 @@ export class AdminMovieController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = 'Error: ' + messageOf(e);
+        response.message = 'Error: ' + clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -99,6 +101,8 @@ export class AdminMovieController {
     requireMultipart(req);
     const movieJson = requiredStringPart(req, files, 'movie');
     const file = optionalFilePart(files, 'file');
+    const notImage = rejectNonImage(file);
+    if (notImage) return notImage;
     const response: Record<string, unknown> = {};
     try {
       // JAVA-PARITY: bare ObjectMapper, see createMovie. The frontend sends createdAt/updatedAt as
@@ -111,7 +115,7 @@ export class AdminMovieController {
       response.data = updatedMovie;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Update error: ' + messageOf(e);
+      response.message = 'Update error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -125,10 +129,10 @@ export class AdminMovieController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = 'Error: ' + messageOf(e);
+        response.message = 'Error: ' + clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

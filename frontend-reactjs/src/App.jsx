@@ -1,4 +1,6 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { RequireAuth, RequireRole, SessionBootstrap } from './auth/AuthSession';
+import { ROLE_ADMIN } from './auth/authLogic';
 import AddMovie from './pages/admin/movie/AddMovie';
 import MovieList from './pages/admin/movie/MovieList';
 import MovieInformation from './pages/admin/movie/MovieInformation';
@@ -50,6 +52,7 @@ import PolicyPage from './pages/user/footer/PolicyPage';
 function App() {
     return (
         <Router>
+            <SessionBootstrap />
             <ChatBot />
             <Routes>
                 {/* Auth Routes */}
@@ -57,46 +60,50 @@ function App() {
                 <Route path="/signup" element={<SignUp />} />
 
                 {/* ===== Admin Routes ===== */}
+                {/* OWASP A01-10: every /admin/* page requires ROLE_ADMIN, taken from GET /api/users/me (server) */}
+                <Route element={<RequireRole role={ROLE_ADMIN}><Outlet /></RequireRole>}>
 
-                {/* Dashboard Routes */}
-                <Route path="/admin/dashboard/overview" element={<DashboardOverview />} />
-                <Route path="/admin/dashboard/movies-revenue" element={<MovieRevenueDetails />} />
-                <Route path="/admin/dashboard/cinemas-revenue" element={<CinemaRevenueDetails />} />
+                    {/* Dashboard Routes */}
+                    <Route path="/admin/dashboard/overview" element={<DashboardOverview />} />
+                    <Route path="/admin/dashboard/movies-revenue" element={<MovieRevenueDetails />} />
+                    <Route path="/admin/dashboard/cinemas-revenue" element={<CinemaRevenueDetails />} />
 
-                {/* Movie Routes */}
-                <Route path="/admin/movies/list" element={<MovieList />} />
-                <Route path="/admin/movies/add" element={<AddMovie />} />
-                <Route path="/admin/movies/info/:id" element={<MovieInformation />} />
+                    {/* Movie Routes */}
+                    <Route path="/admin/movies/list" element={<MovieList />} />
+                    <Route path="/admin/movies/add" element={<AddMovie />} />
+                    <Route path="/admin/movies/info/:id" element={<MovieInformation />} />
 
-                {/* Cinema Routes */}
-                <Route path="/admin/cinemas/list" element={<CinemaList />} />
-                <Route path="/admin/cinemas/add" element={<AddCinema />} />
-                <Route path="/admin/cinemas/info/:id" element={<CinemaInformation />} />
+                    {/* Cinema Routes */}
+                    <Route path="/admin/cinemas/list" element={<CinemaList />} />
+                    <Route path="/admin/cinemas/add" element={<AddCinema />} />
+                    <Route path="/admin/cinemas/info/:id" element={<CinemaInformation />} />
 
-                {/* Showtime Routes */}
-                <Route path="/admin/showtimes/list" element={<ShowtimeList />} />
-                <Route path="/admin/showtimes/info/:id" element={<ShowtimeInformation />} />
-                <Route path="/admin/showtimes/add" element={<AddShowtimePage />} />
-                <Route path="/admin/showtimes/date" element={<ShowtimeDate />} />
+                    {/* Showtime Routes */}
+                    <Route path="/admin/showtimes/list" element={<ShowtimeList />} />
+                    <Route path="/admin/showtimes/info/:id" element={<ShowtimeInformation />} />
+                    <Route path="/admin/showtimes/add" element={<AddShowtimePage />} />
+                    <Route path="/admin/showtimes/date" element={<ShowtimeDate />} />
 
-                {/* Ticket Price Routes */}
-                <Route path="/admin/ticket-prices/list" element={<TicketPriceList />} />
-                <Route path="/admin/ticket-prices/add" element={<AddTicketPricePage />} />
+                    {/* Ticket Price Routes */}
+                    <Route path="/admin/ticket-prices/list" element={<TicketPriceList />} />
+                    <Route path="/admin/ticket-prices/add" element={<AddTicketPricePage />} />
 
-                {/* Post Routes */}
-                <Route path="/admin/posts/list" element={<PostList />} />
-                <Route path="/admin/posts/add" element={<AddPost />} />
-                <Route path="/admin/posts/info/:id" element={<PostInformation />} />
+                    {/* Post Routes */}
+                    <Route path="/admin/posts/list" element={<PostList />} />
+                    <Route path="/admin/posts/add" element={<AddPost />} />
+                    <Route path="/admin/posts/info/:id" element={<PostInformation />} />
 
-                {/* Order Routes */}
-                <Route path="/admin/orders/list" element={<OrderList />} />
-                <Route path="/admin/orders/info/:id" element={<OrderInformation />} />
+                    {/* Order Routes */}
+                    <Route path="/admin/orders/list" element={<OrderList />} />
+                    <Route path="/admin/orders/info/:id" element={<OrderInformation />} />
 
-                {/* User Routes */}
-                <Route path="/admin/profile" element={<AdminProfilePage />} />
-                <Route path="/admin/users/list" element={<UserList />} />
-                <Route path="/admin/users/add" element={<AddUser />} />
-                <Route path="/admin/users/info/:id" element={<UserInformation />} />
+                    {/* User Routes */}
+                    <Route path="/admin/profile" element={<AdminProfilePage />} />
+                    <Route path="/admin/users/list" element={<UserList />} />
+                    <Route path="/admin/users/add" element={<AddUser />} />
+                    <Route path="/admin/users/info/:id" element={<UserInformation />} />
+                    <Route path="/admin/*" element={<Navigate to="/admin/dashboard/overview" replace />} />
+                </Route>
 
                 {/* ===== Client Routes ===== */}
 
@@ -126,8 +133,8 @@ function App() {
                 <Route path="/payment-result" element={<PaymentResult />} />
 
                 {/* User Routes */}
-                <Route path="/profile" element={<ClientProfilePage />} />
-                <Route path="/my-tickets" element={<UserTicketsPage />} />
+                <Route path="/profile" element={<RequireAuth><ClientProfilePage /></RequireAuth>} />
+                <Route path="/my-tickets" element={<RequireAuth><UserTicketsPage /></RequireAuth>} />
 
                 <Route path="/" element={<Navigate to="/homepage" />} />
             </Routes>

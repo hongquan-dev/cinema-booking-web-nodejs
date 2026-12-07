@@ -65,13 +65,15 @@ export class VNPAYConfig {
     return createHmac('sha512', Buffer.from(key, 'utf8')).update(Buffer.from(data, 'utf8')).digest('hex');
   }
 
-  /** X-FORWARDED-FOR header (first value) or the remote address formatted like Tomcat's getRemoteAddr(). */
-  static getIpAddress(req: Request): string {
-    const raw = req.rawHeaders;
-    for (let i = 0; i + 1 < raw.length; i += 2) {
-      if (raw[i].toLowerCase() === 'x-forwarded-for') return raw[i + 1];
-    }
-    return javaRemoteAddr(req.socket?.remoteAddress ?? '127.0.0.1');
+  /**
+   * Client IP for vnp_IpAddr, formatted like Tomcat's getRemoteAddr() (IPv4-mapped "::ffff:" prefix removed).
+   * OWASP A05-6 (deviates from Java, which copied the raw X-Forwarded-For header, client-controlled and possibly a
+   * comma list): req.ip, which only honours X-Forwarded-For through the TRUST_PROXY setting (main.ts).
+   * Falls back to the socket address, then 127.0.0.1.
+   */
+  static getIpAddress(req: Pick<Request, 'ip' | 'socket'>): string {
+    const addr = req.ip || req.socket?.remoteAddress;
+    return addr ? javaRemoteAddr(addr) : '127.0.0.1';
   }
 }
 

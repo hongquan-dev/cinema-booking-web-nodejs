@@ -4,7 +4,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Request, Response } from 'express';
 import { Repository } from 'typeorm';
 import { CurrentUser } from '../../../auth/current-user.decorator';
-import { messageOf, SpringHttpError } from '../../../common/errors';
+import { clientMessage, SpringHttpError } from '../../../common/errors';
+import { escapeHtml } from '../../../common/html';
 import { avatarUploadOptions, VERIFY_PAGE_CSP } from '../../../common/http-security';
 import { IntPipe, OptionalPipe, StringPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
@@ -51,8 +52,12 @@ const CENTER_TEXT_HTML =
 
 /** ResponseEntity...contentType(MediaType.TEXT_HTML).body(html) (StringHttpMessageConverter adds the charset). */
 function sendHtml(res: Response, status: number, html: string) {
-  // OWASP A02-1: the page only needs its inline <style>; scripts stay blocked (fullName is not escaped)
+  // OWASP A02-1: the page only needs its inline <style>; scripts stay blocked (defense in depth, fullName is escaped)
   res.setHeader('Content-Security-Policy', VERIFY_PAGE_CSP);
+  // OWASP A02/A04 (NOT IN JAVA): the URL carries the (single-use, expiring) verification token: never sent as
+  // Referer to another site and never stored by browser / proxy caches. GET kept so e-mailed links still work.
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Cache-Control', 'no-store');
   res.status(status).type('text/html;charset=UTF-8').send(html);
 }
 
@@ -82,7 +87,7 @@ export class UserController {
       await this.userService.changePassword(username, request);
       return ResponseEntity.ok({ message: 'Password changed successfully' });
     } catch (e) {
-      return ResponseEntity.badRequest({ message: javaMessageOf(e) });
+      return ResponseEntity.badRequest({ message: clientMessage(e, javaMessageOf) });
     }
   }
 
@@ -93,14 +98,14 @@ export class UserController {
 
     if (!tokenOptional) {
       const msg = 'Đã xảy ra lỗi!\nHãy kiểm tra tình trạng xác thực và quay lại sau ít phút!';
-      return sendHtml(res, 400, CENTER_TEXT_HTML.replace('%s', msg));
+      return sendHtml(res, 400, CENTER_TEXT_HTML.replace('%s', escapeHtml(msg)));
     }
 
     const verificationToken = tokenOptional;
 
     if (isBefore(verificationToken.expiryDate!, nowLocalDateTime())) {
       const msg = 'Liên kết xác thực đã hết hạn!\nVui lòng yêu cầu gửi lại mã mới.';
-      return sendHtml(res, 400, CENTER_TEXT_HTML.replace('%s', msg));
+      return sendHtml(res, 400, CENTER_TEXT_HTML.replace('%s', escapeHtml(msg)));
     }
 
     const user = verificationToken.user;
@@ -131,8 +136,8 @@ export class UserController {
       "<div class='card'>" +
       "<div class='icon'>✓</div>" +
       '<h1>Xác thực thành công</h1>' +
-      // JAVA-PARITY: fullName is inserted without HTML escaping
-      '<p>Xin chào <strong>' + displayName + '</strong>, tài khoản của bạn tại <b>Rạp chiếu phim quốc gia</b> đã được kích hoạt thành công.</p>' +
+      // OWASP A05-1 (deviates from Java, which inserted fullName unescaped): user input is HTML-escaped
+      '<p>Xin chào <strong>' + escapeHtml(displayName) + '</strong>, tài khoản của bạn tại <b>Rạp chiếu phim quốc gia</b> đã được kích hoạt thành công.</p>' +
       '</div>' +
       '</body>' +
       '</html>';
@@ -146,7 +151,7 @@ export class UserController {
       const userResponse = await this.userService.getUserProfile(id);
       return ResponseEntity.ok({ data: userResponse, message: 'Fetch user information successfully' });
     } catch (e) {
-      return ResponseEntity.badRequest({ message: messageOf(e) });
+      return ResponseEntity.badRequest({ message: clientMessage(e) });
     }
   }
 
@@ -160,7 +165,7 @@ export class UserController {
       // JAVA-PARITY: the controller builds {data, message} but returns the bare UserResponse.
       return ResponseEntity.ok(updatedUser);
     } catch (e) {
-      return ResponseEntity.badRequest({ message: messageOf(e) });
+      return ResponseEntity.badRequest({ message: clientMessage(e) });
     }
   }
 
@@ -182,7 +187,7 @@ export class UserController {
       return ResponseEntity.ok({ data: updatedUser, message: 'Avatar updated successfully' });
     } catch (e) {
       // OWASP A10-11: only business errors are shown; Cloudinary/DB failures -> 500 generic (SpringErrorFilter)
-      if (isIllegalArgument(e)) return ResponseEntity.badRequest({ message: 'Update avatar failed: ' + javaMessageOf(e) });
+      if (isIllegalArgument(e)) return ResponseEntity.badRequest({ message: 'Update avatar failed: ' + clientMessage(e, javaMessageOf) });
       throw e;
     }
   }
@@ -201,7 +206,7 @@ export class UserController {
 
       return ResponseEntity.ok({ message: 'Verification link has been sent to your email' });
     } catch (e) {
-      return ResponseEntity.badRequest({ message: 'Failed to send email: ' + messageOf(e) });
+      return ResponseEntity.badRequest({ message: 'Failed to send email: ' + clientMessage(e) });
     }
   }
 
@@ -227,10 +232,10 @@ export class UserController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isIllegalArgument(e)) {
-        response.message = 'Invalid parameters: ' + javaMessageOf(e);
+        response.message = 'Invalid parameters: ' + clientMessage(e, javaMessageOf);
         return ResponseEntity.status(400, response);
       }
-      response.message = 'Could not fetch user list: ' + messageOf(e);
+      response.message = 'Could not fetch user list: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

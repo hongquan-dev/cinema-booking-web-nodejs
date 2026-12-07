@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X, ChevronDown, User, Ticket, LogOut } from 'lucide-react';
 import logo from '../../../assets/NCC_Logo.jpg';
-import authApi from '../../../services/authApi';
+import { useLogout, useSession } from '../../../auth/session';
 
 const HeaderClient = () => {
     const navigate = useNavigate();
@@ -12,9 +12,11 @@ const HeaderClient = () => {
     const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
     const userMenuRef = useRef(null);
 
-    const [isLoggedIn, setIsLoggedIn] = useState(!!localStorage.getItem('accessToken'));
-    const userName = localStorage.getItem('username');
-    const fullName = localStorage.getItem('fullName');
+    // Logged-in state and name come from the in-memory, server-confirmed session (GET /api/users/me)
+    const session = useSession();
+    const isLoggedIn = session.status === 'authenticated';
+    const userName = session.user?.username;
+    const fullName = session.user?.fullName;
     const displayName = () => {
         if (fullName !== null && fullName !== undefined && fullName !== '' && fullName !== 'null' && fullName !== 'undefined') {
             return fullName;
@@ -42,15 +44,12 @@ const HeaderClient = () => {
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
 
+    // OWASP A07-10: client state is cleared even if the logout API fails, then /login
+    const logout = useLogout();
     const handleLogout = async () => {
-        try {
-            const response = await authApi.logout();
-            localStorage.clear();
-            setIsLoggedIn(false);
-            navigate('/homepage');
-        } catch (error) {
-            console.error("Logout error:", error);
-        }
+        setIsUserMenuOpen(false);
+        setIsSidebarOpen(false);
+        await logout();
     };
 
     const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);

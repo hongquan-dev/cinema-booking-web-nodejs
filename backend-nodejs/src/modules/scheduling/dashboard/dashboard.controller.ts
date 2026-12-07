@@ -1,5 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { messageOf } from '../../../common/errors';
+import { clientMessage } from '../../../common/errors';
 import { compareLocal, nowLocalDate } from '../../../common/local-date-time';
 import { IntPipe, StringPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
@@ -21,7 +21,7 @@ export class DashboardController {
       const revenue = await this.dashboardService.getRevenueByDate(targetDate);
       return ResponseEntity.ok({ date: targetDate, totalRevenue: revenue });
     } catch (e) {
-      return ResponseEntity.status(500, { message: 'Error: ' + messageOf(e) });
+      return ResponseEntity.status(500, { message: 'Error: ' + clientMessage(e) });
     }
   }
 
@@ -37,7 +37,7 @@ export class DashboardController {
       const count = await this.dashboardService.getNewUsersCountByDateRange(startDate, endDate);
       return ResponseEntity.ok({ startDate, endDate, newUsersCount: count });
     } catch (e) {
-      return ResponseEntity.status(500, { message: 'Error: ' + messageOf(e) });
+      return ResponseEntity.status(500, { message: 'Error: ' + clientMessage(e) });
     }
   }
 
@@ -53,7 +53,7 @@ export class DashboardController {
       const count = await this.dashboardService.getTotalTicketsByDateRange(startDate, endDate);
       return ResponseEntity.ok({ startDate, endDate, totalTickets: count });
     } catch (e) {
-      return ResponseEntity.status(500, { message: 'Error: ' + messageOf(e) });
+      return ResponseEntity.status(500, { message: 'Error: ' + clientMessage(e) });
     }
   }
 
@@ -69,8 +69,8 @@ export class DashboardController {
       const totalRevenue = await this.dashboardService.getTotalRevenueByDateRange(startDate, endDate);
       return ResponseEntity.ok({ startDate, endDate, totalRevenue });
     } catch (e) {
-      if (e instanceof IllegalArgumentError) return ResponseEntity.badRequest({ message: messageOf(e) });
-      return ResponseEntity.status(500, { message: 'Error calculating total revenue: ' + messageOf(e) });
+      if (e instanceof IllegalArgumentError) return ResponseEntity.badRequest({ message: clientMessage(e) });
+      return ResponseEntity.status(500, { message: 'Error calculating total revenue: ' + clientMessage(e) });
     }
   }
 
@@ -88,10 +88,10 @@ export class DashboardController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (e instanceof IllegalArgumentError) {
-        response.message = 'Invalid parameters: ' + messageOf(e);
+        response.message = 'Invalid parameters: ' + clientMessage(e);
         return ResponseEntity.status(400, response);
       }
-      response.message = 'Error fetching movie revenue: ' + messageOf(e);
+      response.message = 'Error fetching movie revenue: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -113,10 +113,10 @@ export class DashboardController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (e instanceof IllegalArgumentError) {
-        response.message = 'Invalid parameters: ' + messageOf(e);
+        response.message = 'Invalid parameters: ' + clientMessage(e);
         return ResponseEntity.status(400, response);
       }
-      response.message = 'Error fetching cinema revenue: ' + messageOf(e);
+      response.message = 'Error fetching cinema revenue: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -131,9 +131,9 @@ export class DashboardController {
       return ResponseEntity.ok({ data: report });
     } catch (e) {
       if (e instanceof IllegalArgumentError) {
-        return ResponseEntity.status(400, { message: 'Invalid parameters: ' + messageOf(e) });
+        return ResponseEntity.status(400, { message: 'Invalid parameters: ' + clientMessage(e) });
       }
-      return ResponseEntity.status(500, { message: 'Error: ' + messageOf(e) });
+      return ResponseEntity.status(500, { message: 'Error: ' + clientMessage(e) });
     }
   }
 }

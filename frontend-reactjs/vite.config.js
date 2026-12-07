@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { checkApiUrlSecurity } from './src/config/buildChecks.js';
 
 // OWASP A02-2: Content-Security-Policy of the frontend.
 // Allowed third parties: Cloudinary images (posters, avatars, posts) and the Google Maps embed (MapPreviewCard).
@@ -30,9 +31,17 @@ function buildCsp(apiUrl, { header = false } = {}) {
   return directives.join('; ');
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
   // same fallback as src/api/axiosClient.js
-  const apiUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL || 'http://localhost:8080';
+  const apiUrl = env.VITE_API_URL || 'http://localhost:8080';
+  const isProductionBuild = command === 'build' && mode === 'production';
+
+  // OWASP A02-3: refuse a production build that would call a remote API over plain http
+  if (command === 'build') {
+    const problem = checkApiUrlSecurity({ apiUrl, mode, allowInsecure: env.VITE_ALLOW_INSECURE_API });
+    if (problem) throw new Error(problem);
+  }
 
   // Headers for `vite preview`; a production web server (Nginx...) serving dist/ should send the same ones.
   const securityHeaders = {
@@ -58,6 +67,12 @@ export default defineConfig(({ mode }) => {
         ],
       },
     ],
+    // OWASP A09-8: production bundles carry no console.log/debug/info/trace nor debugger statements.
+    // console.error/warn are kept on purpose: they only print failures in the user's own browser (no data of other
+    // users), are needed to diagnose support cases, and errors are also sent to POST /api/client-errors.
+    esbuild: isProductionBuild
+      ? { drop: ['debugger'], pure: ['console.log', 'console.debug', 'console.info', 'console.trace'] }
+      : undefined,
     server: {
       port: 5173,
     },

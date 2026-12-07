@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Raw, Repository } from 'typeorm';
-import { messageOf } from '../../../common/errors';
+import { wrapError } from '../../../common/errors';
 import { Page, PageRequest } from '../../../common/page';
 import { Cinema } from '../../../entities/cinema.entity';
 import { Room } from '../../../entities/room.entity';
@@ -99,7 +99,7 @@ export class RoomService {
       });
       return new Page(rows, pageable, total);
     } catch (e) {
-      throw new Error('Database error while retrieving rooms by cinema ID: ' + messageOf(e));
+      throw wrapError('Database error while retrieving rooms by cinema ID: ', e);
     }
   }
 

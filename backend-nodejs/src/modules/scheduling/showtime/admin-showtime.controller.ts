@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { messageOf } from '../../../common/errors';
+import { clientMessage } from '../../../common/errors';
 import { IntPipe, OptionalPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
 import { IllegalArgumentError, NoSuchElementError } from '../common/java-support';
@@ -24,14 +24,14 @@ export class AdminShowtimeController {
       return ResponseEntity.status(201, response);
     } catch (e) {
       if (e instanceof IllegalArgumentError) {
-        response.message = messageOf(e);
+        response.message = clientMessage(e);
         return ResponseEntity.status(400, response);
       }
       if (e instanceof NoSuchElementError) {
-        response.message = messageOf(e);
+        response.message = clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'Error system: ' + messageOf(e);
+      response.message = 'Error system: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -53,7 +53,7 @@ export class AdminShowtimeController {
       response.pageSize = showtimePage.getSize();
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -66,7 +66,7 @@ export class AdminShowtimeController {
       response.message = 'Showtime deleted successfully';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -81,7 +81,7 @@ export class AdminShowtimeController {
       response.data = updatedShowtime;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Update error: ' + messageOf(e);
+      response.message = 'Update error: ' + clientMessage(e);
       return ResponseEntity.status(400, response);
     }
   }
@@ -105,7 +105,7 @@ export class AdminShowtimeController {
       response.pageSize = showtimePage.getSize();
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

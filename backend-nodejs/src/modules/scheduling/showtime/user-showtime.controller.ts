@@ -1,5 +1,5 @@
 import { Controller, Get, Param, Query } from '@nestjs/common';
-import { messageOf } from '../../../common/errors';
+import { clientMessage } from '../../../common/errors';
 import { IntPipe, StringPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
 import { StrictLocalDatePipe } from '../common/pipes';
@@ -29,7 +29,7 @@ export class UserShowtimeController {
       response.pageSize = showtimePage.getSize();
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -43,7 +43,7 @@ export class UserShowtimeController {
       response.data = showtime;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -60,7 +60,7 @@ export class UserShowtimeController {
       response.data = groupedData;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -79,7 +79,7 @@ export class UserShowtimeController {
       response.data = data;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

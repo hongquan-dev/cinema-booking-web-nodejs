@@ -1,5 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { messageOf } from '../../../common/errors';
+import { clientMessage } from '../../../common/errors';
 import { ResponseEntity } from '../../../common/response-entity';
 import { IsoDateParamPipe } from '../shared/iso-date.pipe';
 import { MovieService } from './movie.service';
@@ -21,7 +21,7 @@ export class UserMovieController {
 
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

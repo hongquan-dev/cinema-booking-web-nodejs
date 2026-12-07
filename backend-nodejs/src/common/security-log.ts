@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { appConfig } from '../config';
+import { AlertWebhook, type AlertNotifier } from './alert-webhook';
 import { AlertEngine } from './security-alerts';
 
 /*
@@ -18,8 +20,10 @@ import { AlertEngine } from './security-alerts';
 export type SecurityEvent =
   | 'AUTH_LOGIN_SUCCESS'
   | 'AUTH_LOGIN_FAILED'
-  | 'AUTH_LOGIN_LOCKED' // refused because the account is (still) locked
-  | 'AUTH_ACCOUNT_LOCKED' // this failure locked the account
+  | 'AUTH_LOGIN_LOCKED' // refused: (username, IP) pair locked or username throttled (field `scope`)
+  | 'AUTH_ACCOUNT_LOCKED' // this failure locked the (username, client IP) pair
+  | 'AUTH_ACCOUNT_THROTTLED' // OWASP A07-1: too many failures on this username from all clients (short 429)
+  | 'AUTH_MFA_REQUIRED' // OWASP A07-9: right password, MFA code missing (no token issued)
   | 'AUTH_LOGOUT'
   | 'AUTH_REFRESH_FAILED'
   | 'AUTH_REFRESH_REUSE' // OWASP A07-7: rotated-out refresh token replayed -> all sessions of the user revoked
@@ -31,7 +35,18 @@ export type SecurityEvent =
   | 'USER_PASSWORD_CHANGED'
   | 'USER_PASSWORD_CHANGE_FAILED'
   | 'USER_ROLE_CHANGED'
+  | 'MFA_SETUP' // OWASP A07-9: new pending TOTP secret generated
+  | 'MFA_SETUP_FAILED' // wrong current password on setup
+  | 'MFA_ENABLED'
+  | 'MFA_ENABLE_FAILED'
+  | 'MFA_DISABLED'
+  | 'MFA_DISABLE_FAILED'
+  | 'MFA_LOCKED' // too many wrong MFA codes on setup/disable (429)
+  | 'MFA_UNAVAILABLE' // MFA used while MFA_ENCRYPTION_KEY is missing (503)
+  | 'USER_EMAIL_CHANGED' // OWASP A07-8
+  | 'USER_EMAIL_CHANGE_FAILED' // OWASP A07-8: current password missing or wrong
   | 'PAYMENT_CREATED'
+  | 'PAYMENT_REFUSED' // OWASP A06-10/A07-6: create-url by an admin or an unverified account (403)
   | 'PAYMENT_CONFIRMED'
   | 'PAYMENT_FAILED' // VNPay reported a failed/cancelled payment
   | 'PAYMENT_SIGNATURE_INVALID'
@@ -41,12 +56,20 @@ export type SecurityEvent =
   | 'PAYMENT_IPN_DUPLICATE'
   | 'PAYMENT_NEEDS_REFUND'
   | 'PAYMENT_IPN_ERROR'
+  | 'PAYMENT_IPN_REPLAY' // OWASP A08-B2: vnp_TransactionNo already in payment_transactions
+  | 'PAYMENT_LEDGER_UNAVAILABLE' // payment_transactions / refund_requests missing (migration 004 not applied)
+  | 'REFUND_REQUESTED' // OWASP A06-7: refund_requests row created
+  | 'REFUND_DUPLICATE' // OWASP A08-B2: refund already queued for this order and reason (replay)
+  | 'REFUND_PROCESSED' // admin marked a refund request REFUNDED / REJECTED
   | 'ORDER_CANCELLED'
   | 'ADMIN_ACTION'
   | 'HTTP_SERVER_ERROR'
+  | 'DB_ERROR_MASKED' // OWASP A10-11: database details replaced by a generic message in a 4xx body
   | 'EXTERNAL_SERVICE_ERROR' // OWASP A10-4/A10-5: AI/Cloudinary/... call failed or timed out
   | 'UNHANDLED_REJECTION' // OWASP A10-10
-  | 'UNCAUGHT_EXCEPTION';
+  | 'UNCAUGHT_EXCEPTION'
+  | 'AUDIT_LOG_WRITE_FAILED' // OWASP A09-3: INSERT into audit_logs failed (logged once, see audit-log.service.ts)
+  | 'CLIENT_ERROR'; // OWASP A09-8: error reported by the browser through POST /api/client-errors
 
 export type Outcome = 'success' | 'failure' | 'error';
 export type SecurityLevel = 'INFO' | 'WARN' | 'ERROR' | 'ALERT';
@@ -82,23 +105,23 @@ export function escapeControl(s: string): string {
 }
 
 /** Copy of `value` that is safe to log: redacted keys, escaped and truncated strings, bounded size. */
-export function sanitize(value: unknown, depth = 0): unknown {
+export function sanitize(value: unknown, depth = 0, maxString = MAX_STRING): unknown {
   if (value == null || typeof value === 'number' || typeof value === 'boolean') return value;
   if (typeof value === 'string') {
-    const s = value.length > MAX_STRING ? value.slice(0, MAX_STRING) + '...' : value;
+    const s = value.length > maxString ? value.slice(0, maxString) + '...' : value;
     return escapeControl(s);
   }
   if (typeof value === 'bigint') return value.toString();
   if (value instanceof Date) return value.toISOString();
   if (depth >= MAX_DEPTH) return '[Object]';
-  if (Array.isArray(value)) return value.slice(0, MAX_ARRAY).map((v) => sanitize(v, depth + 1));
+  if (Array.isArray(value)) return value.slice(0, MAX_ARRAY).map((v) => sanitize(v, depth + 1, maxString));
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       const key = escapeControl(k.slice(0, 64));
       if (SENSITIVE_KEY.test(k)) out[key] = '[REDACTED]';
       else if (PII_KEY.test(k)) out[key] = '[PII]';
-      else out[key] = sanitize(v, depth + 1);
+      else out[key] = sanitize(v, depth + 1, maxString);
     }
     return out;
   }
@@ -149,6 +172,27 @@ export function setSecurityLogSink(next: LogSink): LogSink {
 
 export const alertEngine = new AlertEngine();
 
+/**
+ * OWASP A09-7: ALERT records are also pushed to ALERT_WEBHOOK_URL (Slack-compatible, fire and forget, at most one
+ * POST per rule per ALERT_WEBHOOK_MIN_INTERVAL_MS). Failures are logged as EXTERNAL_SERVICE_ERROR (no alert rule
+ * counts that event, so no loop).
+ */
+let alertNotifier: AlertNotifier = new AlertWebhook(
+  () => ({
+    url: appConfig.alertWebhookUrl,
+    minIntervalMs: appConfig.alertWebhookMinIntervalMs,
+    timeoutMs: appConfig.alertWebhookTimeoutMs,
+  }),
+  (error) => securityLog('EXTERNAL_SERVICE_ERROR', { outcome: 'error', service: 'alert-webhook', error }),
+);
+
+/** Replace the alert notifier (tests); returns the previous one. */
+export function setAlertNotifier(next: AlertNotifier): AlertNotifier {
+  const prev = alertNotifier;
+  alertNotifier = next;
+  return prev;
+}
+
 function defaultLevel(event: string, outcome?: Outcome): SecurityLevel {
   if (outcome === 'error' || /ERROR/.test(event)) return 'ERROR';
   if (outcome === 'failure' || /FAILED|DENIED|INVALID|MISMATCH|LOCKED|REFUND|NOT_FOUND|UNAUTH|LIMITED/.test(event)) {
@@ -173,6 +217,7 @@ export function writeRecord(record: SecurityRecord): void {
 export function securityLog(
   event: SecurityEvent,
   data: { outcome?: Outcome; userId?: string | null; level?: SecurityLevel; [key: string]: unknown } = {},
+  options: { maxString?: number } = {},
 ): SecurityRecord {
   const ctx = storage.getStore();
   const req = ctx?.req;
@@ -186,12 +231,19 @@ export function securityLog(
     ip: req ? (req.ip ?? req.socket?.remoteAddress ?? null) : null,
     requestId: ctx?.requestId ?? null,
     ...(req ? { method: req.method, path: req.path } : {}),
-    ...(sanitize(rest) as Record<string, unknown>),
+    ...(sanitize(rest, 0, options.maxString ?? MAX_STRING) as Record<string, unknown>),
   };
   for (const k of ['userId', 'ip', 'path'] as const) {
     if (typeof record[k] === 'string') record[k] = sanitize(record[k]) as string;
   }
   writeRecord(record);
-  for (const alert of alertEngine.observe(record)) writeRecord(alert);
+  for (const alert of alertEngine.observe(record)) {
+    writeRecord(alert);
+    try {
+      alertNotifier.notify(alert);
+    } catch {
+      // alerting must never break the request
+    }
+  }
   return record;
 }

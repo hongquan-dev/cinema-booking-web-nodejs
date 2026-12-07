@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CloudinaryService } from '../../../common/cloudinary.service';
-import { isRuntimeException, messageOf } from '../../../common/errors';
+import { isRuntimeException, wrapError } from '../../../common/errors';
 import { Page, PageRequest } from '../../../common/page';
 import type { PostCategory, PostStatus } from '../../../entities/enums';
 import { Post } from '../../../entities/post.entity';
@@ -16,6 +16,7 @@ import {
   prop,
   staleStateMessage,
 } from '../shared/java';
+import { likeContaining } from '../../../common/sql-like';
 
 const FOLDER = 'postThumbnails';
 
@@ -35,7 +36,7 @@ export class PostService {
       try {
         uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
       } catch (e) {
-        if (!isRuntimeException(e)) throw new Error('Thumbnail upload failed: ' + messageOf(e));
+        if (!isRuntimeException(e)) throw wrapError('Thumbnail upload failed: ', e);
         throw e;
       }
       if (post == null) {
@@ -80,11 +81,11 @@ export class PostService {
     const pageable = PageRequest.of(page - 1, size);
     const titleSearch = search != null && javaTrim(search) !== '' ? javaTrim(search) : null;
 
-    // JAVA-PARITY: PostRepository.searchPosts (JPQL) has no LIKE escaping, '%' and '_' in the search act as wildcards
+    // OWASP A05-3 (deviates from Java, whose JPQL had no LIKE escaping): '%', '_' and '\' are matched literally
     const qb = this.postRepository
       .createQueryBuilder('p')
-      .where("(CAST(:title AS varchar) IS NULL OR LOWER(p.title) LIKE LOWER('%' || CAST(:title AS varchar) || '%'))", {
-        title: titleSearch,
+      .where("(CAST(:title AS varchar) IS NULL OR LOWER(p.title) LIKE LOWER(CAST(:title AS varchar)) ESCAPE '\\')", {
+        title: titleSearch == null ? null : likeContaining(titleSearch),
       })
       .andWhere('(CAST(:status AS varchar) IS NULL OR p.status = :status)', { status })
       .andWhere('(CAST(:category AS varchar) IS NULL OR p.category = :category)', { category })
@@ -129,7 +130,7 @@ export class PostService {
         const uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
         existingPost.thumbnailUrl = (uploadResult.secure_url as string) ?? null;
       } catch (e) {
-        if (!isRuntimeException(e)) throw new Error('Thumbnail update failed: ' + messageOf(e));
+        if (!isRuntimeException(e)) throw wrapError('Thumbnail update failed: ', e);
         throw e;
       }
     }
@@ -145,7 +146,7 @@ export class PostService {
         await cloudinaryCall(() => this.cloudinary.destroy(publicId));
       }
     } catch (e) {
-      if (!isRuntimeException(e)) throw new Error('Failed to delete image from Cloudinary: ' + messageOf(e));
+      if (!isRuntimeException(e)) throw wrapError('Failed to delete image from Cloudinary: ', e);
       throw e;
     }
     await flush('delete', 'posts', () => this.postRepository.delete({ id }));

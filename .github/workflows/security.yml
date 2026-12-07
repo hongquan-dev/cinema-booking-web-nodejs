@@ -77,3 +77,57 @@ jobs:
         with:
           name: sbom-frontend-reactjs
           path: frontend-reactjs/sbom.cdx.json
+
+  # OWASP A08-9: build provenance (SLSA) cho bản build sẽ triển khai. Chỉ chạy khi push lên main, sau khi hai job
+  # trên đã qua; chỉ job này có quyền xin OIDC token (id-token) và ghi attestation.
+  # Kiểm tra trước khi triển khai (tải artifact "dist-attested" về):
+  #   gh attestation verify backend-dist.tgz  --repo <owner>/<repo>
+  #   gh attestation verify frontend-dist.tgz --repo <owner>/<repo>
+  # (thêm --signer-workflow <owner>/<repo>/.github/workflows/security.yml để chỉ chấp nhận đúng workflow này)
+  provenance:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend-nodejs, frontend-reactjs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend-reactjs/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Build backend dist
+        working-directory: backend-nodejs
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Build frontend dist
+        working-directory: frontend-reactjs
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+      - name: Package dist (tar tái lập, mtime và owner cố định)
+        run: |
+          for p in backend-nodejs:backend-dist.tgz frontend-reactjs:frontend-dist.tgz; do
+            dir="${p%%:*}"; out="${p##*:}"
+            tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -C "$dir" -cf - dist | gzip -n > "$out"
+          done
+          sha256sum backend-dist.tgz frontend-dist.tgz
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            backend-dist.tgz
+            frontend-dist.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-attested
+          path: |
+            backend-dist.tgz
+            frontend-dist.tgz

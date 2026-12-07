@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
-import { messageOf } from '../../../common/errors';
+import { wrapError } from '../../../common/errors';
 import { MovieShowDate } from '../../../entities/movie-show-date.entity';
 import { flush } from '../shared/hibernate';
 import { prop, staleStateMessage } from '../shared/java';
@@ -27,7 +27,7 @@ export class MovieShowDateService {
       }
       entity.showDate = prop(bean, 'showDate', null) as any;
     } catch (e) {
-      throw new Error('Error while creating show date: ' + messageOf(e));
+      throw wrapError('Error while creating show date: ', e);
     }
     // JAVA-PARITY: INSERT at commit -> not-null violation (showDate missing) is not wrapped by the service
     return flush(isNew ? 'insert' : 'update', 'movie_show_dates', () => this.movieShowDateRepository.save(entity));
@@ -37,7 +37,7 @@ export class MovieShowDateService {
     try {
       return await this.movieShowDateRepository.find({ order: { showDate: 'ASC' } });
     } catch (e) {
-      throw new Error('Error while fetching show dates: ' + messageOf(e));
+      throw wrapError('Error while fetching show dates: ', e);
     }
   }
 

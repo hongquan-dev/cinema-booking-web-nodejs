@@ -141,7 +141,7 @@ const UserTicketsPage = () => {
                             <TicketCard
                                 key={index}
                                 ticket={ticket}
-                                onClick={() => { setSelectedTicket(ticket); console.log(ticket); }}
+                                onClick={() => setSelectedTicket(ticket)}
                                 getStatusStyle={getStatusStyle}
                             />
                         ))}

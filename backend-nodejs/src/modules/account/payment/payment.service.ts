@@ -11,14 +11,28 @@ import { Showtime } from '../../../entities/showtime.entity';
 import { Ticket } from '../../../entities/ticket.entity';
 import type { User } from '../../../entities/user.entity';
 import { TicketPriceService } from '../../scheduling/ticket-price/ticket-price.service';
-import { BookingService } from '../booking/booking.service';
+import { BookingService, LOCK_ORDER_TICKETS_SQL } from '../booking/booking.service';
 import { JavaIllegalArgumentException } from '../common/java-compat';
 import { HIBERNATE_SQL, translateSqlError } from '../common/spring-data';
 import type { CreatePaymentDto } from './dto/create-payment.dto';
+import { createRefundRequest, recordPaymentTransaction } from './payment-ledger';
+import { PAYMENT_EXPIRE_MINUTES } from './payment-window';
 import { javaUrlEncode, VNPAYConfig } from './vnpay.config';
 import { type VnpQuery, verifyVnpaySignature } from './vnpay-verify';
 
 export type VnpIpnResponse = { RspCode: string; Message: string };
+
+export type PaymentForbiddenCode = 'ADMIN_CANNOT_BOOK' | 'EMAIL_NOT_VERIFIED';
+
+/** 403 of POST /api/payment/create-url (see PaymentService.assertMayBook). */
+export class PaymentForbiddenError extends Error {
+  constructor(
+    public readonly code: PaymentForbiddenCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 /** yyyyMMddHHmmss of a LocalDateTime string */
 const vnpDate = (ldt: string) => ldt.slice(0, 19).replace(/[-T:]/g, '');
@@ -42,6 +56,7 @@ export class PaymentService {
    * seats must be active seats of the showtime's room, and a user may hold only one PENDING order at a time.
    */
   async createPaymentUrl(dto: CreatePaymentDto, user: User, request: Request): Promise<string> {
+    PaymentService.assertMayBook(user);
     let order: Record<string, unknown> = {};
     const url = await this.dataSource.transaction(async (m) => {
       // serialize concurrent orders of the same user (pending-order limit below)
@@ -132,7 +147,7 @@ export class PaymentService {
       // time zone, so the dates are simply the server's local wall-clock time.
       const now = nowLocalDateTime();
       vnpParams.set('vnp_CreateDate', vnpDate(now));
-      vnpParams.set('vnp_ExpireDate', vnpDate(plusMinutes(now, 5)));
+      vnpParams.set('vnp_ExpireDate', vnpDate(plusMinutes(now, PAYMENT_EXPIRE_MINUTES)));
 
       order = { orderCode, amount, showtimeId: showtime.id, seatCount: seats.length };
       return PaymentService.buildPaymentUrl(appConfig.vnpay.url, appConfig.vnpay.hashSecret, vnpParams);
@@ -140,6 +155,19 @@ export class PaymentService {
     // OWASP A09-2 (after commit); the signed URL itself is never logged
     securityLog('PAYMENT_CREATED', { outcome: 'success', userId: user.id, ...order });
     return url;
+  }
+
+  /**
+   * OWASP A01-12/A06-10 (admins do not buy tickets; the client-side check alone was bypassable) and A07-6
+   * (only users with a verified email may order). NOT IN JAVA. Throws PaymentForbiddenError -> 403 {message, code}.
+   */
+  static assertMayBook(user: User): void {
+    const refuse = (code: PaymentForbiddenCode, message: string) => {
+      securityLog('PAYMENT_REFUSED', { outcome: 'failure', userId: user.id, reason: code });
+      throw new PaymentForbiddenError(code, message);
+    };
+    if (user.role === 'ROLE_ADMIN') refuse('ADMIN_CANNOT_BOOK', 'Administrator accounts cannot book tickets');
+    if (!user.isVerified) refuse('EMAIL_NOT_VERIFIED', 'Email not verified');
   }
 
   /** The sorted query / hash-data loop of createPaymentUrl, byte-for-byte. */
@@ -187,10 +215,8 @@ export class PaymentService {
     try {
       return await this.dataSource.transaction(async (m): Promise<VnpIpnResponse> => {
         // row lock: concurrent/replayed IPNs for the same order are serialized
-        const rows: { id: string }[] = await m.query(
-          'SELECT t.id FROM tickets t WHERE t.order_code = $1 FOR UPDATE',
-          [q.vnp_TxnRef],
-        );
+        // (same statement and lock order as BookingService.cancelBooking)
+        const rows: { id: string }[] = await m.query(LOCK_ORDER_TICKETS_SQL, [q.vnp_TxnRef]);
         const tickets = rows.length ? await m.find(Ticket, { where: rows.map((r) => ({ id: r.id })) }) : [];
         if (tickets.length === 0) {
           securityLog('PAYMENT_ORDER_NOT_FOUND', { outcome: 'failure', ...ipn });
@@ -206,10 +232,32 @@ export class PaymentService {
         }
 
         const paid = q.vnp_ResponseCode === '00' && q.vnp_TransactionStatus === '00';
-        if (tickets.some((t) => t.status !== 'PENDING')) {
+        const pending = tickets.every((t) => t.status === 'PENDING');
+        const needsRefund = !pending && paid && tickets.some((t) => t.status !== 'BOOKED');
+
+        // OWASP A08-B2: every signature-valid IPN goes to the ledger, in this transaction; a known
+        // vnp_TransactionNo is a replay. A missing table (migration 004 not applied) only logs an ALERT.
+        const recorded = await recordPaymentTransaction(m, {
+          orderCode: q.vnp_TxnRef,
+          query: q,
+          status: pending ? 'CONFIRMED' : needsRefund ? 'NEEDS_REFUND' : 'IGNORED',
+        });
+        if (recorded === 'REPLAY') {
+          securityLog('PAYMENT_IPN_REPLAY', { level: 'INFO', userId, ...ipn, status: tickets[0].status });
+          return { RspCode: '02', Message: 'Order already confirmed' };
+        }
+
+        if (!pending) {
           // never revive an EXPIRED/CANCELLED order (seat may be resold) nor flip a BOOKED one
-          if (paid && tickets.some((t) => t.status !== 'BOOKED')) {
+          if (needsRefund) {
             securityLog('PAYMENT_NEEDS_REFUND', { outcome: 'failure', userId, ...ipn, status: tickets[0].status });
+            // OWASP A06-7: queue the refund of the money VNPay took (paid amount, not the order total)
+            await createRefundRequest(m, {
+              orderCode: q.vnp_TxnRef,
+              userId,
+              amount: Number(q.vnp_Amount) / 100,
+              reason: tickets.some((t) => t.status === 'EXPIRED') ? 'PAID_AFTER_EXPIRY' : 'PAID_AFTER_CANCELLATION',
+            });
           } else {
             securityLog('PAYMENT_IPN_DUPLICATE', { level: 'INFO', userId, ...ipn, status: tickets[0].status });
           }

@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { isRuntimeException, messageOf } from '../../../common/errors';
+import { clientMessage, isRuntimeException } from '../../../common/errors';
 import { UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
 import { MOVIE_SHOW_DATE_BEAN } from '../shared/java-types';
@@ -22,7 +22,7 @@ export class MovieShowDateController {
       response.data = savedDate;
       return ResponseEntity.status(201, response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -37,7 +37,7 @@ export class MovieShowDateController {
       response.total = dates.length;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -53,10 +53,10 @@ export class MovieShowDateController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = messageOf(e);
+        response.message = clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -70,7 +70,7 @@ export class MovieShowDateController {
       response.message = 'All show dates deleted successfully';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -84,10 +84,10 @@ export class MovieShowDateController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = messageOf(e);
+        response.message = clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

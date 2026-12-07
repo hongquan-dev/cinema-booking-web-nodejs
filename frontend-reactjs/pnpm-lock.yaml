@@ -179,95 +179,95 @@ importers:
         specifier: 5.3.0
         version: 5.3.0
       axios:
-        specifier: ^1.22.0
+        specifier: 1.22.0
         version: 1.22.0(debug@4.4.3(supports-color@7.2.0))(supports-color@7.2.0)
       date-fns:
-        specifier: ^4.1.0
+        specifier: 4.1.0
         version: 4.1.0
       docx:
-        specifier: ^9.16.2
+        specifier: 9.16.2
         version: 9.16.2
       easy-speech:
-        specifier: ^2.4.0
+        specifier: 2.4.0
         version: 2.4.0
       file-saver:
-        specifier: ^2.0.5
+        specifier: 2.0.5
         version: 2.0.5
       framer-motion:
-        specifier: ^12.38.0
+        specifier: 12.38.0
         version: 12.38.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       lucide-react:
-        specifier: ^0.562.0
+        specifier: 0.562.0
         version: 0.562.0(react@19.2.6)
       react:
-        specifier: ^19.2.0
+        specifier: 19.2.6
         version: 19.2.6
       react-dom:
-        specifier: ^19.2.0
+        specifier: 19.2.6
         version: 19.2.6(react@19.2.6)
       react-icons:
-        specifier: ^5.6.0
+        specifier: 5.6.0
         version: 5.6.0(react@19.2.6)
       react-markdown:
-        specifier: ^10.1.0
+        specifier: 10.1.0
         version: 10.1.0(@types/react@19.3.3)(react@19.2.6)(supports-color@7.2.0)
       react-router-dom:
-        specifier: ^7.18.7
+        specifier: 7.18.7
         version: 7.18.7(@types/react@19.3.3)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       recharts:
-        specifier: ^3.8.1
+        specifier: 3.8.1
         version: 3.8.1(@types/react@19.3.3)(react-dom@19.2.6(react@19.2.6))(react-is@19.2.6)(react@19.2.6)(redux@5.0.1)
       remark-breaks:
-        specifier: ^4.0.0
+        specifier: 4.0.0
         version: 4.0.0
       remark-gfm:
-        specifier: ^4.0.1
+        specifier: 4.0.1
         version: 4.0.1(supports-color@7.2.0)
       speak-tts:
-        specifier: ^2.0.8
+        specifier: 2.0.8
         version: 2.0.8
       swiper:
-        specifier: ^12.1.2
+        specifier: 12.1.4
         version: 12.1.4
     devDependencies:
       '@eslint/js':
-        specifier: ^9.39.5
+        specifier: 9.39.5
         version: 9.39.5
       '@tailwindcss/postcss':
-        specifier: ^4.3.5
+        specifier: 4.3.5
         version: 4.3.5
       '@types/react':
-        specifier: ^19.3.3
+        specifier: 19.3.3
         version: 19.3.3
       '@types/react-dom':
-        specifier: ^19.3.0
+        specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
-        specifier: ^5.2.0
+        specifier: 5.2.0
         version: 5.2.0(supports-color@7.2.0)(vite@7.3.8(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0))
       autoprefixer:
-        specifier: ^10.7.1
+        specifier: 10.7.1
         version: 10.7.1(postcss@8.5.34)
       eslint:
-        specifier: ^9.39.5
+        specifier: 9.39.5
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
       eslint-plugin-react-hooks:
-        specifier: ^7.1.1
+        specifier: 7.1.1
         version: 7.1.1(eslint@9.39.5(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
       eslint-plugin-react-refresh:
-        specifier: ^0.4.26
+        specifier: 0.4.26
         version: 0.4.26(eslint@9.39.5(jiti@2.7.0)(supports-color@7.2.0))
       globals:
-        specifier: ^16.5.0
+        specifier: 16.5.0
         version: 16.5.0
       postcss:
-        specifier: ^8.5.34
+        specifier: 8.5.34
         version: 8.5.34
       tailwindcss:
-        specifier: ^4.3.5
+        specifier: 4.3.5
         version: 4.3.5
       vite:
-        specifier: ^7.3.8
+        specifier: 7.3.8
         version: 7.3.8(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)
 
 packages:

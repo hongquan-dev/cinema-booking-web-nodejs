@@ -34,6 +34,19 @@ export const UPDATE_PROFILE_SCHEMA = {
   address: ADDRESS_RULE,
 };
 
+/**
+ * PUT /api/users/me body: the profile fields plus `currentPassword`, required only when the email changes
+ * (OWASP A07-8). Checked against the stored hash, never stored, never logged.
+ */
+export interface UpdateMyProfileDto extends UpdateProfileDto {
+  currentPassword: string | null;
+}
+
+export const UPDATE_MY_PROFILE_SCHEMA = {
+  ...UPDATE_PROFILE_SCHEMA,
+  currentPassword: { max: 1024 } as StringRule,
+};
+
 /** PUT /api/admin/users/{id} body (ROLE_ADMIN only): the profile fields plus the role. */
 export interface AdminUpdateUserDto extends UpdateProfileDto {
   role: Role | null;

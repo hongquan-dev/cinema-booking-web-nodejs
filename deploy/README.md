@@ -1,0 +1,62 @@
+# Triển khai production (mẫu)
+
+Thư mục này chỉ chứa **mẫu**: `nginx.conf.example` (reverse proxy TLS trước SPA và API). Không có gì ở đây
+được áp dụng tự động.
+
+## Sơ đồ
+
+```
+Internet --HTTPS--> nginx :443 --+-- /            -> frontend-reactjs/dist (tĩnh, fallback index.html)
+                                 +-- /api/        -> backend-nodejs 127.0.0.1:8082 (HTTP nội bộ)
+                                 +-- /api/payment/vnpay-ipn -> chỉ IP VNPay (allow/deny)
+```
+
+## Các bước
+
+1. Build frontend cùng tên miền với API (build production từ chối `http://` tới host từ xa, OWASP A02-3):
+   `cd frontend-reactjs && VITE_API_URL=https://cinema.example pnpm run build`, chép `dist/` vào `/var/www/cinema/dist`.
+2. Build và chạy backend: `cd backend-nodejs && npm ci --ignore-scripts && npm run build && NODE_ENV=production node dist/main.js`
+   (dùng systemd/pm2; Node chỉ lắng nghe trên loopback hoặc mạng nội bộ, không mở cổng 8082 ra Internet).
+3. CSDL: chạy `migrations/001..005` bằng role **chủ sở hữu** schema, rồi tạo role ứng dụng:
+   `psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v app_password="$APP_DB_PASSWORD" -f backend-nodejs/scripts/db/create-app-role.sql`.
+4. Chép `nginx.conf.example` vào `/etc/nginx/conf.d/cinema.conf`, khối "proxy chung" ở cuối file vào
+   `/etc/nginx/snippets/cinema-proxy.conf`; thay `cinema.example`, đường dẫn chứng chỉ, `root`, và **điền dải IP VNPay**
+   vào `location = /api/payment/vnpay-ipn` (lấy từ tài liệu tích hợp / bộ phận kỹ thuật VNPay; chưa điền thì IPN bị
+   chặn hết và đơn không bao giờ được xác nhận). `nginx -t && systemctl reload nginx`.
+5. Ở cổng merchant VNPay, đặt IPN URL = `https://cinema.example/api/payment/vnpay-ipn`.
+6. Kiểm tra nhanh: `BASE_URL=https://cinema.example scripts/owasp-smoke.sh` (xem đầu script).
+
+## Biến môi trường backend bắt buộc khi production
+
+Đầy đủ ở `backend-nodejs/.env.example`. Những biến phải đặt đúng (nhiều biến sai thì server từ chối khởi động):
+
+| Biến | Giá trị production | Ghi chú |
+|---|---|---|
+| `NODE_ENV` | `production` | bật các kiểm tra khởi động và cookie Secure mặc định |
+| `JWT_SECRET` | `openssl rand -base64 48` | ngắn/mẫu thì không khởi động (A04-3) |
+| `JWT_ISSUER`, `JWT_AUDIENCE` | tên riêng của hệ thống | |
+| `CORS_ORIGINS` | `https://cinema.example` | origin chính xác, không `*` |
+| `REFRESH_COOKIE_SECURE` | `true` (hoặc để trống) | để trống = true khi production |
+| `REFRESH_COOKIE_SAMESITE` | `strict` | nginx mẫu cũng ép `samesite=strict` qua `proxy_cookie_flags` |
+| `TRUST_PROXY` | `1` | đúng một proxy (nginx) phía trước; nhiều tầng thì tăng số hop |
+| `HTTP_REQUEST_TIMEOUT_MS` | `30000` | timeout proxy của nginx (30s) không được lớn hơn |
+| `BODY_LIMIT` | `100kb` | JSON quá giới hạn -> 413 |
+| `MAX_FILE_SIZE_MB` | `5` | nginx `/api/` cho `client_max_body_size 11m` (2 file x 5 MB) |
+| `APP_BACKEND_URL` | `https://cinema.example` | link xác minh email |
+| `DB_USERNAME` / `DB_PASSWORD` | `cinema_app` / mật khẩu riêng | `postgres` bị từ chối khi production (trừ `DB_ALLOW_SUPERUSER=true`) |
+| `DB_ALLOW_SUPERUSER` | `false` | |
+| `VNPAY_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | thông tin production của VNPay | |
+| `VNPAY_RETURN_URL` | `https://cinema.example/payment-result` | |
+| `MFA_ENCRYPTION_KEY` | `openssl rand -base64 32` | cần cho `ADMIN_MFA_REQUIRED=true` |
+| `ADMIN_MFA_REQUIRED` | `true` | admin chưa bật MFA nhận 403 trên `/api/admin/**` |
+| `ALERT_WEBHOOK_URL` | URL webhook `https://` | bắt buộc https khi production; là bí mật |
+| `LOG_FORMAT` | `json` | quy trình xử lý sự cố (`docs/owasp/phan-ung-su-co.md`) dùng jq trên JSON |
+
+Các bí mật (`JWT_SECRET`, `DB_PASSWORD`, `VNPAY_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, `CLOUDINARY_API_SECRET`,
+`MAIL_PASSWORD`, `ALERT_WEBHOOK_URL`) lấy từ secret manager hoặc file `.env` quyền 600, không commit.
+
+## Kiểm tra bản build (A08-9)
+
+Bản build trên `main` có build provenance (job `provenance` trong `.github/workflows/security.yml`). Trước khi
+triển khai artifact `dist-attested`:
+`gh attestation verify backend-dist.tgz --repo <owner>/<repo>` và tương tự với `frontend-dist.tgz`.

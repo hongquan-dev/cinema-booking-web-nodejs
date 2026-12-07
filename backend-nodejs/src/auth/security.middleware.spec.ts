@@ -1,7 +1,7 @@
 import type { Repository } from 'typeorm';
 import type { User } from '../entities/user.entity';
 import type { JwtUtil } from './jwt.util';
-import { SecurityMiddleware } from './security.middleware';
+import { isPublicRoute, SecurityMiddleware } from './security.middleware';
 
 const USERS: Record<string, Partial<User>> = {
   alice: { id: 'u1', username: 'alice', role: 'ROLE_USER' },
@@ -12,7 +12,7 @@ function makeMiddleware() {
   // token == username; a token that is not a known username is rejected by validateToken
   const jwtUtil = {
     extractUsername: (token: string) => token,
-    extractClaims: (token: string) => ({ sub: token }),
+    extractClaims: (token: string) => ({ sub: token, typ: 'access' }),
     validateToken: (token: string, username: string) => token === username,
   } as unknown as JwtUtil;
   const userRepository = {
@@ -84,6 +84,33 @@ describe('SecurityMiddleware - ROLE_ADMIN for /api/admin/** (OWASP A01-1)', () =
   ])('public route %s %s stays public (anonymous and ROLE_USER)', async (method, path) => {
     expect((await run(method, path)).status).toBe('next');
     expect((await run(method, path, 'alice')).status).toBe('next');
+  });
+
+  describe('GET-only public admin routes (OWASP A02-8)', () => {
+    const paths = ['/api/admin/ticket-prices/calculate', '/api/admin/users/verify', '/api/admin/cinemas/oldest-id'];
+    const otherMethods = ['POST', 'PUT', 'PATCH', 'DELETE'];
+    const cases = paths.flatMap((p) => otherMethods.map((m) => [m, p] as const));
+
+    it.each(cases)('anonymous %s %s -> 401', async (method, path) => {
+      expect((await run(method, path)).status).toBe(401);
+    });
+
+    it.each(cases)('ROLE_USER %s %s -> 403', async (method, path) => {
+      const r = await run(method, path, 'alice');
+      expect(r.status).toBe(403);
+      expect(r.body).toEqual({ message: 'Forbidden' });
+    });
+
+    it.each(cases)('ROLE_ADMIN %s %s -> passes', async (method, path) => {
+      expect((await run(method, path, 'admin')).status).toBe('next');
+    });
+
+    it('isPublicRoute: GET only', () => {
+      for (const p of paths) {
+        expect(isPublicRoute('GET', p)).toBe(true);
+        for (const m of otherMethods) expect(isPublicRoute(m, p)).toBe(false);
+      }
+    });
   });
 
   it('ROLE_USER can reach /api/users/me; anonymous cannot', async () => {

@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Raw, Repository } from 'typeorm';
 import { CloudinaryService } from '../../../common/cloudinary.service';
-import { isRuntimeException, messageOf } from '../../../common/errors';
+import { isRuntimeException, wrapError } from '../../../common/errors';
 import { Page, PageRequest } from '../../../common/page';
 import { Movie } from '../../../entities/movie.entity';
 import { cloudinaryCall } from '../shared/cloudinary-errors';
@@ -75,8 +75,8 @@ export class MovieService {
       this.applyBean(entity, movie);
       entity.posterUrl = posterUrl;
     } catch (e) {
-      if (!isRuntimeException(e)) throw new Error('Image upload failed: ' + messageOf(e));
-      throw new Error('System error while saving movie: ' + messageOf(e));
+      if (!isRuntimeException(e)) throw wrapError('Image upload failed: ', e);
+      throw wrapError('System error while saving movie: ', e);
     }
     // JAVA-PARITY: INSERT/UPDATE happens at commit, outside the try/catch -> DB errors are not wrapped
     return flush(isNew ? 'insert' : 'update', 'movies', () => this.movieRepository.save(entity));
@@ -103,7 +103,7 @@ export class MovieService {
       });
       return new Page(rows, pageable, total).map(toMovieListResponse);
     } catch (e) {
-      throw new Error('Database error while retrieving movies: ' + messageOf(e));
+      throw wrapError('Database error while retrieving movies: ', e);
     }
   }
 
@@ -136,7 +136,7 @@ export class MovieService {
         const uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
         existingMovie.posterUrl = (uploadResult.secure_url as string) ?? null;
       } catch (e) {
-        if (!isRuntimeException(e)) throw new Error('Image update failed: ' + messageOf(e));
+        if (!isRuntimeException(e)) throw wrapError('Image update failed: ', e);
         throw e;
       }
     }
@@ -158,8 +158,8 @@ export class MovieService {
         this.logger.log(`Cloudinary deletion result: ${result?.result ?? null}`);
       }
     } catch (e) {
-      if (!isRuntimeException(e)) throw new Error('Error when deleting photos on Cloudinary: ' + messageOf(e));
-      throw new Error('System error when deleting a movie: ' + messageOf(e));
+      if (!isRuntimeException(e)) throw wrapError('Error when deleting photos on Cloudinary: ', e);
+      throw wrapError('System error when deleting a movie: ', e);
     }
     // JAVA-PARITY: the DELETE is flushed at commit -> FK violations (movie used by showtimes) are not wrapped
     await flush('delete', 'movies', () => this.movieRepository.delete({ id }));
@@ -173,7 +173,7 @@ export class MovieService {
         order: { releaseDate: 'ASC' },
       });
     } catch (e) {
-      throw new Error('Error when fetching movie coming-soon list: ' + messageOf(e));
+      throw wrapError('Error when fetching movie coming-soon list: ', e);
     }
   }
 }

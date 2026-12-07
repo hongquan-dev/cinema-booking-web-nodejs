@@ -123,7 +123,7 @@ export async function flush<T>(op: DbOp, table: string, fn: () => Promise<T>): P
     return await fn();
   } catch (e) {
     const msg = springDbErrorMessage(e, hibernateSql(op, table));
-    if (msg !== null) throw new Error(msg);
+    if (msg !== null) throw new Error(msg, { cause: e }); // cause: lets clientMessage() mask it (OWASP A10-11)
     throw e;
   }
 }

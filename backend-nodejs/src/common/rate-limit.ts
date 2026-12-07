@@ -39,8 +39,12 @@ export const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
     limit: 3,
     windowMs: 15 * MINUTE,
   },
+  // OWASP A07-9: TOTP setup / enable / disable (wrong codes are also counted per user, see mfa.service.ts)
+  { name: 'mfa', method: 'POST', path: /^\/api\/users\/me\/mfa\/(setup|enable|disable)\/?$/, limit: 10, windowMs: 15 * MINUTE },
   { name: 'chatbot-ask', method: 'POST', path: /^\/api\/chatbot\/ask\/?$/, limit: 20, windowMs: MINUTE },
   { name: 'create-url', method: 'POST', path: /^\/api\/payment\/create-url\/?$/, limit: 10, windowMs: MINUTE },
+  // OWASP A09-8: public browser error reports (log only), keep a flood out of the logs
+  { name: 'client-errors', method: 'POST', path: /^\/api\/client-errors\/?$/, limit: 10, windowMs: MINUTE },
 ];
 
 export const RATE_LIMIT_MESSAGE = 'Too many requests, please try again later';

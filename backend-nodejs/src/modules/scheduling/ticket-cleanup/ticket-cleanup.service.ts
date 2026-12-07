@@ -3,6 +3,7 @@ import { Interval } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { nowLocalDateTime, plusMinutes } from '../../../common/local-date-time';
+import { PENDING_EXPIRY_MINUTES } from '../../account/payment/payment-window';
 
 /**
  * Port of services/admin/TicketCleanupService.java: @Scheduled(fixedRate = 60000) + @Transactional.
@@ -39,8 +40,9 @@ export class TicketCleanupService implements OnApplicationBootstrap {
   }
 
   private async expire() {
-    // JAVA-PARITY: the threshold is now - 5 minutes although the Java comment speaks of a 15-minute window.
-    const expirationThreshold = plusMinutes(nowLocalDateTime(), -5);
+    // OWASP A04 (deviates from Java's now - 5 minutes): vnp_ExpireDate + grace, so a late IPN for a paid order
+    // still finds it PENDING instead of EXPIRED (see payment-window.ts).
+    const expirationThreshold = plusMinutes(nowLocalDateTime(), -PENDING_EXPIRY_MINUTES);
 
     // JPQL bulk UPDATE: no @PreUpdate, so updated_at is left untouched.
     const [, updatedCount] = (await this.dataSource.query(

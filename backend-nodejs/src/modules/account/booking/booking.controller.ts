@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Put, Query } from '@nestjs/common';
 import { CurrentUser } from '../../../auth/current-user.decorator';
-import { messageOf } from '../../../common/errors';
+import { clientMessage } from '../../../common/errors';
 import { isAdmin, isOwnerOrAdmin } from '../../../common/ownership';
 import { IntPipe, OptionalPipe, StringPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
@@ -23,7 +23,7 @@ export class BookingController {
       response.seats = seats;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -61,7 +61,7 @@ export class BookingController {
       response.pageSize = result.getSize();
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + javaMessageOf(e);
+      response.message = 'Error: ' + clientMessage(e, javaMessageOf);
       return ResponseEntity.status(500, response);
     }
   }
@@ -75,7 +75,7 @@ export class BookingController {
       response.message = 'Order cancelled successfully';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Cancel failed: ' + messageOf(e);
+      response.message = 'Cancel failed: ' + clientMessage(e);
       return ResponseEntity.status(400, response);
     }
   }
@@ -102,7 +102,7 @@ export class BookingController {
       response.pageSize = result.getSize();
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + javaMessageOf(e);
+      response.message = 'Error: ' + clientMessage(e, javaMessageOf);
       return ResponseEntity.status(400, response);
     }
   }
@@ -117,7 +117,7 @@ export class BookingController {
       response.order = orderDetail;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }

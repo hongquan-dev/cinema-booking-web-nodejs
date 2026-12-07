@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as jwt from 'jsonwebtoken';
 import { Repository } from 'typeorm';
-import { JwtUtil } from '../../../auth/jwt.util';
+import { JwtUtil, TOKEN_TYPE_REFRESH } from '../../../auth/jwt.util';
 import { CurrentUser } from '../../../auth/current-user.decorator';
 import {
   clearRefreshCookie,
@@ -13,7 +13,10 @@ import {
   sameHash,
   setRefreshCookie,
 } from '../../../auth/refresh-token';
-import { AuthException, isDatabaseError, messageOf } from '../../../common/errors';
+import { MfaUnavailableError } from '../../../auth/mfa';
+import { RefreshGraceWindow } from '../../../auth/refresh-grace';
+import { bumpTokenVersion, remainingMs, startNewSession } from '../../../auth/session';
+import { AuthException, clientMessage, isDatabaseError, messageOf } from '../../../common/errors';
 import { ResponseEntity } from '../../../common/response-entity';
 import { securityLog } from '../../../common/security-log';
 import { validateBody, ValidationError } from '../../../common/validation';
@@ -38,26 +41,27 @@ function authUserResponse(user: User, withFullName: boolean) {
  * dto/auth/LogInResponse (public fields, nulls printed). OWASP A04-1 (deviates from Java): refreshToken is always
  * null, the token is only sent as the HttpOnly cookie (see auth/refresh-token.ts).
  */
-function logInResponse(p: Partial<Record<'message' | 'accessToken' | 'refreshToken' | 'role' | 'data', unknown>>) {
+function logInResponse(p: Partial<Record<'message' | 'accessToken' | 'refreshToken' | 'role' | 'data' | 'code', unknown>>) {
   return { message: null, accessToken: null, refreshToken: null, role: null, data: null, ...p };
 }
 
-/** Message of the RuntimeException JJWT 0.11.5 throws for a token jsonwebtoken rejected (expiry handled separately). */
-function jjwtMessage(e: unknown, token: string): string | null {
-  if (e instanceof jwt.JsonWebTokenError) {
-    if (e.message === 'invalid signature') {
-      return 'JWT signature does not match locally computed signature. JWT validity cannot be asserted and should not be trusted.';
-    }
-    const periods = token.split('.').length - 1;
-    if (periods !== 2) return `JWT strings must contain exactly 2 period characters. Found: ${periods}`;
-    if (e.message === 'jwt signature is required') return 'Unsigned Claims JWTs are not supported.';
-  }
-  return messageOf(e);
+/**
+ * OWASP A07-7 (deviates from Java, which answered "Token not found in database", the JJWT message, "has expired"...):
+ * every refused refresh token gets this one 401 body; the precise reason only goes to AUTH_REFRESH_FAILED.
+ */
+export const REFRESH_INVALID_MESSAGE = 'Invalid refresh token';
+
+/** 401 of the refresh endpoint: generic body for the client, `reason` for the security log only. */
+class RefreshRefused {
+  constructor(readonly reason: string) {}
 }
 
 /** Port of controllers/user/AuthController.java */
 @Controller('api/auth')
 export class AuthController {
+  /** OWASP A07-7: rotated-out refresh token accepted again for 10 s (parallel refreshes), see refresh-grace.ts */
+  readonly refreshGrace = new RefreshGraceWindow();
+
   constructor(
     private readonly authService: AuthService,
     private readonly jwtUtil: JwtUtil,
@@ -78,12 +82,16 @@ export class AuthController {
     } catch (e) {
       securityLog('USER_SIGNUP', { outcome: 'failure', reason: messageOf(e) });
       if (isDatabaseError(e)) throw e; // OWASP A10-11: 500 + generic message, SQL details only in the log
-      return ResponseEntity.badRequest({ message: messageOf(e), data: null });
+      return ResponseEntity.badRequest({ message: clientMessage(e), data: null });
     }
   }
 
   @Post('login')
-  async signIn(@JsonBody() body: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+  async signIn(
+    @JsonBody() body: Record<string, unknown>,
+    @Res({ passthrough: true }) res: Response,
+    @Req() req?: Request,
+  ) {
     // OWASP A05-4: whitelist (type + length) instead of the InputValidator character blacklist
     let credentials: LoginDto;
     try {
@@ -95,17 +103,15 @@ export class AuthController {
     const rememberMe = jBooleanPrimitive(body.rememberMe);
 
     try {
-      const user = await this.authService.logIn(credentials.username, credentials.password);
+      // OWASP A07-1: lockout per (username, client IP); req.ip honours TRUST_PROXY
+      const clientIp = req?.ip ?? 'unknown';
+      const user = await this.authService.logIn(credentials.username, credentials.password, credentials.otp ?? null, clientIp);
 
       // OWASP A07-7: one session per user (as in Java), but a new login now also revokes the previous session's
       // access token (new token_version), so an older refresh token is "superseded", never mistaken for a reuse.
-      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-      const accessToken = this.jwtUtil.generateAccessToken(user.username, user.tokenVersion);
-      const refreshToken = this.jwtUtil.generateRefreshToken(user.username, rememberMe, user.tokenVersion);
-
-      user.refreshTokenHash = hashToken(refreshToken); // OWASP A04-2: the DB never holds the token itself
-      await this.userRepository.save(user);
-      setRefreshCookie(res, refreshToken, this.remainingMs(refreshToken));
+      // Atomic token_version + 1 and only token_version / refresh_token_hash written (no full-entity save()).
+      const accessToken = await startNewSession(this.userRepository, this.jwtUtil, res, user, rememberMe);
+      this.refreshGrace.forget(user.id);
 
       return ResponseEntity.ok(
         logInResponse({
@@ -117,7 +123,10 @@ export class AuthController {
       );
     } catch (e) {
       if (e instanceof AuthException) {
-        return ResponseEntity.status(e.getStatus(), logInResponse({ message: e.message }));
+        return ResponseEntity.status(e.getStatus(), logInResponse(e.code ? { message: e.message, code: e.code } : { message: e.message }));
+      }
+      if (e instanceof MfaUnavailableError) {
+        return ResponseEntity.status(503, logInResponse({ message: 'Two-factor authentication is temporarily unavailable', code: 'MFA_UNAVAILABLE' }));
       }
       securityLog('AUTH_LOGIN_FAILED', { outcome: 'error', username: credentials.username, error: messageOf(e) });
       return ResponseEntity.status(500, logInResponse({ message: 'Server error' }));
@@ -133,48 +142,56 @@ export class AuthController {
   @Post('refresh')
   async refreshToken(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const response = await this.refresh(req, res);
-    if (response.statusCode !== 200) {
-      if (response.statusCode === 401) clearRefreshCookie(res);
-      // A09-1: reason is the error message only, never the token
-      securityLog('AUTH_REFRESH_FAILED', { outcome: 'failure', reason: response.body });
+    if (response instanceof RefreshRefused) {
+      clearRefreshCookie(res);
+      // A09-1: reason only, never the token. A request without any cookie is the normal page-load probe of a guest
+      // (the SPA bootstraps its session with one refresh), not token abuse: it is not logged, so it cannot feed the
+      // TOKEN_ABUSE_IP alert.
+      if (readRefreshCookie(req)) {
+        securityLog('AUTH_REFRESH_FAILED', { outcome: 'failure', reason: response.reason });
+      }
+      return ResponseEntity.status(401, REFRESH_INVALID_MESSAGE);
     }
     return response;
   }
 
-  private async refresh(req: Request, res: Response): Promise<ResponseEntity> {
+  private async refresh(req: Request, res: Response): Promise<ResponseEntity | RefreshRefused> {
     if (!isAllowedOrigin(req)) return ResponseEntity.status(403, 'Origin not allowed');
     const refreshToken = readRefreshCookie(req);
 
     if (refreshToken == null || refreshToken.trim().length === 0) {
-      return ResponseEntity.status(401, 'Refresh Token is missing');
+      return new RefreshRefused('missing');
     }
 
     let claims: jwt.JwtPayload;
     try {
       claims = this.jwtUtil.extractClaims(refreshToken);
     } catch (e) {
-      if (e instanceof jwt.TokenExpiredError) {
-        return ResponseEntity.status(401, 'Refresh Token has expired. Please log in again');
-      }
-      return ResponseEntity.status(401, jjwtMessage(e, refreshToken));
+      if (e instanceof jwt.TokenExpiredError) return new RefreshRefused('expired');
+      return new RefreshRefused(`invalid: ${clientMessage(e)}`);
     }
+    // an access token (or a token without `typ`) in the refresh cookie is not a refresh token
+    if (JwtUtil.typeOf(claims) !== TOKEN_TYPE_REFRESH) return new RefreshRefused('wrong_token_type');
 
     try {
       const user = claims.sub ? await this.userRepository.findOne({ where: { username: claims.sub } }) : null;
+      if (!user) return new RefreshRefused('user_not_found');
       // superseded (newer login), logged out, password changed or already revoked: token_version moved on
-      if (!user || JwtUtil.versionOf(claims) !== (user.tokenVersion ?? 0) || user.refreshTokenHash == null) {
-        return ResponseEntity.status(401, 'Token not found in database');
+      if (JwtUtil.versionOf(claims) !== (user.tokenVersion ?? 0) || user.refreshTokenHash == null) {
+        return new RefreshRefused('revoked_or_superseded');
       }
 
       const oldHash = hashToken(refreshToken);
       if (sameHash(oldHash, user.refreshTokenHash)) {
-        const remainingSeconds = Math.ceil(this.remainingMs(refreshToken) / 1000); // same exp as the old token
+        const remainingSeconds = Math.ceil(remainingMs(refreshToken) / 1000); // same exp as the old token
         const newRefreshToken = this.jwtUtil.generateRefreshToken(
           user.username,
           claims.rm === true,
           user.tokenVersion,
           remainingSeconds,
         );
+        // remembered BEFORE the compare-and-set, so the loser of a concurrent refresh already finds it
+        this.refreshGrace.remember(user.id, oldHash);
         // compare-and-set: of two concurrent refreshes with the same token only one can win
         const result = await this.userRepository.update(
           { id: user.id, refreshTokenHash: oldHash },
@@ -186,24 +203,22 @@ export class AuthController {
         }
       }
 
+      // the token rotated out just now by a parallel refresh of the same client: new access token only
+      // (no new cookie: the winner's response carries it; nothing revoked)
+      if (this.refreshGrace.accepts(user.id, oldHash, sameHash)) {
+        return ResponseEntity.ok({ accessToken: this.jwtUtil.generateAccessToken(user.username, user.tokenVersion) });
+      }
+
       // a rotated-out token of the CURRENT session: replay of a stolen token -> revoke everything
-      await this.userRepository.update(
-        { id: user.id },
-        { refreshTokenHash: null, tokenVersion: (user.tokenVersion ?? 0) + 1 },
-      );
+      await bumpTokenVersion(this.userRepository, user.id);
+      this.refreshGrace.forget(user.id);
       securityLog('AUTH_REFRESH_REUSE', { outcome: 'failure', userId: user.id, action: 'all_sessions_revoked' });
-      return ResponseEntity.status(401, 'Refresh Token reuse detected. Please log in again');
+      return new RefreshRefused('reuse_detected');
     } catch (e) {
       // OWASP A10-1/A10-11: a DB failure is not an invalid token (a 401 would log the user out): 500 generic
       if (isDatabaseError(e)) throw e;
-      return ResponseEntity.status(401, messageOf(e));
+      return new RefreshRefused(`error: ${clientMessage(e)}`);
     }
-  }
-
-  /** Milliseconds until the (already verified) token expires. */
-  private remainingMs(token: string): number {
-    const exp = (jwt.decode(token) as jwt.JwtPayload | null)?.exp ?? 0;
-    return exp * 1000 - Date.now();
   }
 
   @Post('logout')
@@ -219,16 +234,16 @@ export class AuthController {
       if (!user) throw new Error('User not found');
 
       // OWASP A07-5/A07-7: the refresh token AND the access tokens still valid for up to 3 minutes are revoked
-      user.refreshTokenHash = null;
-      user.tokenVersion = (user.tokenVersion ?? 0) + 1;
-      await this.userRepository.save(user);
+      // (atomic token_version + 1, only token_version / refresh_token_hash written)
+      await bumpTokenVersion(this.userRepository, user.id);
+      this.refreshGrace.forget(user.id);
       clearRefreshCookie(res);
       securityLog('AUTH_LOGOUT', { outcome: 'success', userId: user.id });
 
       return ResponseEntity.ok({ message: 'Logged out successfully' });
     } catch (e) {
       if (isDatabaseError(e)) throw e; // OWASP A10-11: 500 generic, not 401 + SQL message
-      return ResponseEntity.status(401, { message: 'Logout failed: ' + messageOf(e) });
+      return ResponseEntity.status(401, { message: 'Logout failed: ' + clientMessage(e) });
     }
   }
 }

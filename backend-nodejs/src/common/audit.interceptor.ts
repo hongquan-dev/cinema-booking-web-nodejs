@@ -1,6 +1,7 @@
-import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor, Optional } from '@nestjs/common';
 import type { Request } from 'express';
 import { tap } from 'rxjs/operators';
+import { AuditLogService } from './audit-log.service';
 import { ResponseEntity } from './response-entity';
 import { messageOf } from './errors';
 import { securityLog } from './security-log';
@@ -11,6 +12,8 @@ const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /**
  * OWASP A09-3: audit trail of every write (POST/PUT/PATCH/DELETE) under /api/admin/** - who, what route,
  * which target id, which fields (sensitive / personal values redacted by securityLog), result status.
+ * Each record is written to stdout AND, through AuditLogService, into the append-only audit_logs table
+ * (migrations/002-audit-logs.sql); the INSERT is fire-and-forget and never delays or fails the request.
  * OWASP A09-4: controllers turn errors into ResponseEntity 5xx without logging; those are logged here too.
  *
  * Registered AFTER ResponseEntityInterceptor (app.module.ts) so it is the inner one and sees the ResponseEntity.
@@ -18,6 +21,8 @@ const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
  */
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
+  constructor(@Optional() private readonly auditLog?: AuditLogService) {}
+
   intercept(context: ExecutionContext, next: CallHandler) {
     if (context.getType() !== 'http') return next.handle();
     const req = context.switchToHttp().getRequest<Request>();
@@ -42,7 +47,7 @@ export class AuditInterceptor implements NestInterceptor {
   private audit(req: Request, outcome: 'success' | 'failure' | 'error', extra: Record<string, unknown>) {
     const params = (req.params ?? {}) as Record<string, string>;
     const body = req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) ? req.body : undefined;
-    securityLog('ADMIN_ACTION', {
+    const record = securityLog('ADMIN_ACTION', {
       outcome,
       action: `${req.method} ${(req.route as { path?: string } | undefined)?.path ?? req.path}`,
       resource: req.path.slice(ADMIN_PREFIX.length).split('/')[0],
@@ -50,6 +55,11 @@ export class AuditInterceptor implements NestInterceptor {
       changes: body,
       ...extra,
     });
+    try {
+      this.auditLog?.record(record);
+    } catch {
+      // the durable copy must never break the request (stdout line already written)
+    }
   }
 }
 

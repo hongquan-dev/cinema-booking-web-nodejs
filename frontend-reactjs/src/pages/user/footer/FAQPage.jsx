@@ -10,7 +10,7 @@ const faqData = [
     },
     {
         question: "Cách thức mua vé online và nhận mã vé nhanh chóng",
-        answer: "Bạn có thể mua vé qua 3 hình thức chính:\n\n1. Qua App hoặc Website NCC:\n- Đăng nhập tài khoản > Chọn phim > Chọn ngày/giờ chiếu > Chọn ghế > Tiến hành thanh toán.\n\n2. Qua Ví điện tử/App Ngân hàng:\n- Đăng nhập App ngân hàng > Chọn mục mua vé xem phim > Chọn NCC (55k) > Chọn phim, giờ chiếu, ghế > Thanh toán.\n\n*Lưu ý: Bạn có 5 phút để giữ ghế trước khi hệ thống tự động hủy.\n\nCách nhận mã vé:\n- Mã QR: Dùng hình ảnh quét trực tiếp tại phòng chiếu.\n- Mã CODE: Cần in vé giấy tại máy bán vé tự động trước khi vào rạp.\n\nThông tin vé sẽ được gửi qua:\n- Trực tiếp trên App/Website (mục Vé đã mua).\n- Email.\n- Tin nhắn SMS."
+        answer: "Bạn có thể mua vé qua 3 hình thức chính:\n\n1. Qua App hoặc Website NCC:\n- Đăng nhập tài khoản > Chọn phim > Chọn ngày/giờ chiếu > Chọn ghế > Tiến hành thanh toán.\n\n2. Qua Ví điện tử/App Ngân hàng:\n- Đăng nhập App ngân hàng > Chọn mục mua vé xem phim > Chọn NCC (55k) > Chọn phim, giờ chiếu, ghế > Thanh toán.\n\n*Lưu ý: Bạn có 15 phút để thanh toán trước khi hệ thống tự động hủy.\n\nCách nhận mã vé:\n- Mã QR: Dùng hình ảnh quét trực tiếp tại phòng chiếu.\n- Mã CODE: Cần in vé giấy tại máy bán vé tự động trước khi vào rạp.\n\nThông tin vé sẽ được gửi qua:\n- Trực tiếp trên App/Website (mục Vé đã mua).\n- Email.\n- Tin nhắn SMS."
     },
     {
         question: "Xem phim tại NCC cần tuân thủ các quy định nào?",

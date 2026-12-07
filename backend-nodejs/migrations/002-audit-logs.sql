@@ -1,9 +1,13 @@
--- 002-audit-logs.sql  (OWASP A09-3, optional)
+-- 002-audit-logs.sql  (OWASP A09-3, recommended)
 --
--- Durable, append-only copy of the audit trail. The application itself only writes JSON lines to stdout
--- (event "ADMIN_ACTION" and the other security events, see src/common/security-log.ts); this table is for the
--- log shipper (Vector / Fluent Bit / Promtail -> PostgreSQL) or a future DB sink, so that log rotation cannot
--- erase who changed what. Applied by hand, once, like 001 (synchronize=false, the schema belongs to Spring):
+-- Durable, append-only copy of the audit trail, so that log rotation cannot erase who changed what.
+-- The application writes every admin write (POST/PUT/PATCH/DELETE under /api/admin/**, event "ADMIN_ACTION")
+-- BOTH as a JSON line on stdout (src/common/security-log.ts) AND as a row of this table
+-- (src/common/audit.interceptor.ts -> src/common/audit-log.service.ts, entity src/entities/audit-log.entity.ts).
+-- The INSERT is asynchronous and never blocks a request; while this table is missing (42P01) the app logs one
+-- AUDIT_LOG_WRITE_FAILED error and keeps only the stdout copy until the next restart.
+-- The app's DB role only needs INSERT (and USAGE on audit_logs_id_seq) on this table.
+-- Applied by hand, once, like 001 (synchronize=false, the schema belongs to Spring):
 --
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend-nodejs/migrations/002-audit-logs.sql
 --

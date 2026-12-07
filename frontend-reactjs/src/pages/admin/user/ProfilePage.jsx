@@ -6,7 +6,13 @@ import useConfirm from '../../../hooks/useConfirm';
 import useNotification from '../../../hooks/useNotification';
 import ChangePasswordModal from '../../../components/admin/common/ChangePasswordModal';
 import HeaderAdmin from '../../../components/admin/navigation/HeaderAdmin';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import MfaSection from '../../../components/admin/common/MfaSection';
+import { cameFromMfaRedirect } from '../../../auth/mfaLogic';
+import { ERROR_CODE_MESSAGES } from '../../../utils/errorMessage';
+import { applyServerUser } from '../../../auth/session';
+import { getSession } from '../../../auth/sessionStore';
+import { getErrorMessage } from '../../../utils/errorMessage';
 
 const ProfilePage = () => {
     const [formData, setFormData] = useState({
@@ -25,10 +31,24 @@ const ProfilePage = () => {
     const [loading, setLoading] = useState(true);
     const [isError, setIsError] = useState(false);
     const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+    // OWASP A07-8: email đang lưu trên server; đổi email phải kèm mật khẩu hiện tại
+    const [originalEmail, setOriginalEmail] = useState('');
+    const [currentPassword, setCurrentPassword] = useState('');
+    const emailChanged = formData.email.trim().toLowerCase() !== originalEmail.trim().toLowerCase();
     const fileInputRef = useRef(null);
     const { confirm, ConfirmComponent } = useConfirm();
     const { notify, NotificationComponent } = useNotification();
     const navigate = useNavigate();
+    const location = useLocation();
+    // OWASP A07-9: opened by the 403 MFA_SETUP_REQUIRED redirect (axiosClient)
+    const mfaRequired = cameFromMfaRedirect(location.search);
+    const notifiedMfa = useRef(false);
+    useEffect(() => {
+        if (mfaRequired && !notifiedMfa.current) {
+            notifiedMfa.current = true;
+            notify('Xác thực hai bước', ERROR_CODE_MESSAGES.MFA_SETUP_REQUIRED, 'info');
+        }
+    }, [mfaRequired, notify]);
 
     // Get data user 
     useEffect(() => {
@@ -56,6 +76,7 @@ const ProfilePage = () => {
                     studentId: userData.studentId || '',
                     verified: userData.verified || false
                 });
+                setOriginalEmail(userData.email || '');
                 setIsError(false);
             } catch (err) {
                 console.error("Lỗi khi lấy thông tin người dùng:", err);
@@ -131,6 +152,10 @@ const ProfilePage = () => {
             notify('Lỗi đăng ký', 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0');
             return;
         }
+        if (emailChanged && !currentPassword) {
+            notify('Lỗi', 'Vui lòng nhập mật khẩu hiện tại để đổi email.', 'error');
+            return;
+        }
 
         const isConfirmed = await confirm(
             "Xác nhận cập nhật",
@@ -147,24 +172,24 @@ const ProfilePage = () => {
                 fullName: formData.fullName,
                 phoneNumber: formData.phone,
                 address: formData.address,
-                email: formData.email
+                email: formData.email,
+                ...(emailChanged ? { currentPassword } : {})
             };
 
             await userApi.updateMyProfile(updateData);
-            localStorage.setItem('fullName', formData.fullName);
+            if (emailChanged) {
+                // server đặt lại trạng thái xác thực khi đổi email
+                setOriginalEmail(formData.email);
+                setFormData(prev => ({ ...prev, verified: false }));
+            }
+            setCurrentPassword('');
+            // header name: update the in-memory session (display info; role unchanged, still from the server)
+            applyServerUser({ ...getSession().user, fullName: formData.fullName });
 
             notify("Thành công", "Cập nhật thông tin cá nhân thành công", "success");
-
-            localStorage.setItem('fullName', formData.fullName);
         } catch (err) {
-            const errMes = err.response?.data?.message;
-            if (errMes === "Email already exists in the system") {
-                notify("Thất bại", "Email đã có người sử dụng", "error");
-            } else if (errMes === "Phone number already exists in the system") {
-                notify("Thất bại", "Số điện thoại đã có người sử dụng", "error");
-            } else {
-                notify("Thất bại", "Không thể cập nhật thông tin. Vui lòng thử lại", "error");
-            }
+            // OWASP A10-14: known backend messages are translated by getErrorMessage; raw server data is never shown
+            notify("Thất bại", getErrorMessage(err, "Không thể cập nhật thông tin. Vui lòng thử lại"), "error");
         } finally {
             setLoading(false);
         }
@@ -181,8 +206,7 @@ const ProfilePage = () => {
             await userApi.requestMyVerification();
             notify("Thành công", "Yêu cầu xác thực thành công", "success");
         } catch (err) {
-            const errMes = err.response?.data?.message;
-            notify("Thất bại", "Không thể yêu cầu xác thực. Vui lòng thử lại", "error");
+            notify("Thất bại", getErrorMessage(err, "Không thể yêu cầu xác thực. Vui lòng thử lại"), "error");
         } finally {
             setLoading(false);
         }
@@ -291,6 +315,22 @@ const ProfilePage = () => {
                             />
                         </div>
 
+                        {/* OWASP A07-8: đổi email phải nhập mật khẩu hiện tại */}
+                        {emailChanged && (
+                            <div>
+                                <label className={labelClass}>Mật khẩu hiện tại <span className="text-red-500">*</span></label>
+                                <input
+                                    type="password"
+                                    name="currentPassword"
+                                    autoComplete="current-password"
+                                    placeholder="Nhập mật khẩu hiện tại để đổi email"
+                                    value={currentPassword}
+                                    onChange={(e) => setCurrentPassword(e.target.value)}
+                                    className={inputClass}
+                                />
+                            </div>
+                        )}
+
                         {/* Full Name & Gmail Verification */}
                         <div className="space-y-6">
                             <div>
@@ -365,6 +405,7 @@ const ProfilePage = () => {
                             Thoát
                         </button>
                     </div>
+                    <MfaSection notify={notify} highlight={mfaRequired} />
                 </div>
             </main>
 

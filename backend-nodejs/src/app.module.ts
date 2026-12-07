@@ -12,6 +12,7 @@ import { CoreModule } from './core.module';
 import { ALL_ENTITIES } from './entities';
 import { AccountModule } from './modules/account/account.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { ClientErrorsModule } from './modules/client-errors/client-errors.module';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
 
 @Module({
@@ -38,6 +39,7 @@ import { SchedulingModule } from './modules/scheduling/scheduling.module';
     CatalogModule, // cinemas, rooms/seats, movies, posts, movie-show-dates
     SchedulingModule, // showtimes, ticket prices, dashboard, ticket cleanup job
     AccountModule, // auth, users, bookings, payment (VNPay), chatbot
+    ClientErrorsModule, // OWASP A09-8: POST /api/client-errors
   ],
   providers: [
     { provide: APP_FILTER, useClass: SpringErrorFilter },

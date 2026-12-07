@@ -14,14 +14,17 @@ import {
 } from '@nestjs/common';
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
-import { messageOf, SpringHttpError } from '../../../common/errors';
+import { CurrentUser } from '../../../auth/current-user.decorator';
+import { clientMessage, SpringHttpError } from '../../../common/errors';
 import { IntPipe, OptionalPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
+import { appConfig } from '../../../config';
 import { PostCategory, PostStatus } from '../../../entities/enums';
+import type { User } from '../../../entities/user.entity';
 import { readValueStrict } from '../shared/jackson';
 import { IllegalArgumentException } from '../shared/java';
 import { POST_BEAN } from '../shared/java-types';
-import { MULTIPART_LIMITS, optionalFilePart, requiredStringPart, requireMultipart } from '../shared/spring-binding';
+import { MULTIPART_LIMITS, optionalFilePart, rejectNonImage, requiredStringPart, requireMultipart } from '../shared/spring-binding';
 import { PostService } from './post.service';
 
 /**
@@ -42,6 +45,15 @@ class EnumParamPipe implements PipeTransform {
 }
 
 /** Port of controllers/admin/PostController.java */
+/**
+ * OWASP A01 (deviates from Java): GET /api/admin/posts[/**] is public (news/promotion pages), so only an admin
+ * (with MFA when ADMIN_MFA_REQUIRED, like the rest of /api/admin) sees DRAFT / HIDDEN posts; anyone else gets
+ * PUBLISHED posts only (list filtered, a non-published id answers the same 404 as an unknown one).
+ */
+export function canSeeUnpublishedPosts(user: User | null | undefined): boolean {
+  return user?.role === 'ROLE_ADMIN' && (!appConfig.adminMfaRequired || user.mfaEnabled === true);
+}
+
 @Controller('api/admin/posts')
 export class PostController {
   constructor(private readonly postService: PostService) {}
@@ -52,6 +64,8 @@ export class PostController {
     requireMultipart(req);
     const postJson = requiredStringPart(req, files, 'post');
     const file = optionalFilePart(files, 'file');
+    const notImage = rejectNonImage(file);
+    if (notImage) return notImage;
     const response: Record<string, unknown> = {};
     try {
       // JAVA-PARITY: bare `new ObjectMapper()` + JavaTimeModule (unknown properties fail, enum names are
@@ -64,7 +78,7 @@ export class PostController {
       response.data = savedPost;
       return ResponseEntity.status(201, response);
     } catch (e) {
-      response.message = 'Error creating post: ' + messageOf(e);
+      response.message = 'Error creating post: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -76,10 +90,12 @@ export class PostController {
     @Query('search', new OptionalPipe()) search: string | null,
     @Query('status', new EnumParamPipe(PostStatus)) status: PostStatus | null,
     @Query('category', new EnumParamPipe(PostCategory)) category: PostCategory | null,
+    @CurrentUser() user?: User | null,
   ) {
     const response: Record<string, unknown> = {};
     try {
-      const postPage = await this.postService.getAllPostsPaged(page, size, search, status, category);
+      const visibleStatus = canSeeUnpublishedPosts(user) ? status : 'PUBLISHED';
+      const postPage = await this.postService.getAllPostsPaged(page, size, search, visibleStatus, category);
 
       response.message = 'Fetched posts successfully';
       response.posts = postPage.getContent();
@@ -91,24 +107,25 @@ export class PostController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (e instanceof IllegalArgumentException) {
-        response.message = 'Invalid parameters: ' + messageOf(e);
+        response.message = 'Invalid parameters: ' + clientMessage(e);
         return ResponseEntity.status(400, response);
       }
-      response.message = 'Could not fetch posts: ' + messageOf(e);
+      response.message = 'Could not fetch posts: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
 
   @Get(':id')
-  async getPostById(@Param('id', new UuidPipe()) id: string) {
+  async getPostById(@Param('id', new UuidPipe()) id: string, @CurrentUser() user?: User | null) {
     const response: Record<string, unknown> = {};
     try {
       const post = await this.postService.getPostById(id);
+      if (post.status !== 'PUBLISHED' && !canSeeUnpublishedPosts(user)) throw new Error('Post not found with id: ' + id);
       response.message = 'Fetched post details successfully';
       response.data = post;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(404, response);
     }
   }
@@ -123,6 +140,8 @@ export class PostController {
     requireMultipart(req);
     const postJson = requiredStringPart(req, files, 'post');
     const file = optionalFilePart(files, 'file');
+    const notImage = rejectNonImage(file);
+    if (notImage) return notImage;
     const response: Record<string, unknown> = {};
     try {
       // JAVA-PARITY: bare ObjectMapper (see createPost)
@@ -134,7 +153,7 @@ export class PostController {
       response.data = updatedPost;
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Update error: ' + messageOf(e);
+      response.message = 'Update error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -147,7 +166,7 @@ export class PostController {
       response.message = 'Post deleted successfully';
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

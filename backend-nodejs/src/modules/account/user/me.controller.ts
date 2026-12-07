@@ -2,7 +2,7 @@ import { Controller, Get, Post, Put, Req, UploadedFiles, UseInterceptors } from 
 import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { CurrentUser } from '../../../auth/current-user.decorator';
-import { messageOf, SpringHttpError } from '../../../common/errors';
+import { AuthException, clientMessage, SpringHttpError } from '../../../common/errors';
 import { avatarUploadOptions } from '../../../common/http-security';
 import { ResponseEntity } from '../../../common/response-entity';
 import { validateBody } from '../../../common/validation';
@@ -10,7 +10,7 @@ import { appConfig } from '../../../config';
 import { User } from '../../../entities/user.entity';
 import { JsonBody, jString } from '../common/jackson';
 import { isIllegalArgument, javaMessageOf } from '../common/java-compat';
-import { UPDATE_PROFILE_SCHEMA, UpdateProfileDto } from './dto/update-profile.dto';
+import { UPDATE_MY_PROFILE_SCHEMA, UpdateMyProfileDto } from './dto/update-profile.dto';
 import { UploadedPart, UserService } from './user.service';
 
 /**
@@ -28,19 +28,24 @@ export class MeController {
       const userResponse = await this.userService.getUserProfile(me.id);
       return ResponseEntity.ok({ data: userResponse, message: 'Fetch user information successfully' });
     } catch (e) {
-      return ResponseEntity.badRequest({ message: messageOf(e) });
+      return ResponseEntity.badRequest({ message: clientMessage(e) });
     }
   }
 
-  /** Whitelist DTO (OWASP A05-4/A08-7): role, id, password, ... are dropped; invalid data -> 400 {message}. */
+  /**
+   * Whitelist DTO (OWASP A05-4/A08-7): role, id, password, ... are dropped; invalid data -> 400 {message}.
+   * OWASP A07-8: changing the email requires `currentPassword` (missing or wrong -> 400 {message}); after 5 wrong
+   * passwords the email change is locked for a while -> 429 {message}. The old address is notified of a change.
+   */
   @Put()
   async updateMe(@CurrentUser() me: User, @JsonBody() body: Record<string, unknown>) {
     try {
-      const updateRequest = validateBody<UpdateProfileDto>(body, UPDATE_PROFILE_SCHEMA);
-      const updatedUser = await this.userService.updateProfile(me.id, updateRequest);
+      const { currentPassword, ...updateRequest } = validateBody<UpdateMyProfileDto>(body, UPDATE_MY_PROFILE_SCHEMA);
+      const updatedUser = await this.userService.updateProfile(me.id, updateRequest, false, currentPassword);
       return ResponseEntity.ok(updatedUser);
     } catch (e) {
-      return ResponseEntity.badRequest({ message: messageOf(e) });
+      if (e instanceof AuthException && e.status === 429) return ResponseEntity.status(429, { message: e.message });
+      return ResponseEntity.badRequest({ message: clientMessage(e) });
     }
   }
 
@@ -61,7 +66,7 @@ export class MeController {
       return ResponseEntity.ok({ data: updatedUser, message: 'Avatar updated successfully' });
     } catch (e) {
       // OWASP A10-11: only business errors are shown; Cloudinary/DB failures -> 500 generic (SpringErrorFilter)
-      if (isIllegalArgument(e)) return ResponseEntity.badRequest({ message: 'Update avatar failed: ' + javaMessageOf(e) });
+      if (isIllegalArgument(e)) return ResponseEntity.badRequest({ message: 'Update avatar failed: ' + clientMessage(e, javaMessageOf) });
       throw e;
     }
   }
@@ -77,7 +82,7 @@ export class MeController {
       await this.userService.changePassword(me.username, request);
       return ResponseEntity.ok({ message: 'Password changed successfully' });
     } catch (e) {
-      return ResponseEntity.badRequest({ message: javaMessageOf(e) });
+      return ResponseEntity.badRequest({ message: clientMessage(e, javaMessageOf) });
     }
   }
 
@@ -90,7 +95,7 @@ export class MeController {
       await this.userService.sendVerificationEmail(me);
       return ResponseEntity.ok({ message: 'Verification link has been sent to your email' });
     } catch (e) {
-      return ResponseEntity.badRequest({ message: 'Failed to send email: ' + messageOf(e) });
+      return ResponseEntity.badRequest({ message: 'Failed to send email: ' + clientMessage(e) });
     }
   }
 }

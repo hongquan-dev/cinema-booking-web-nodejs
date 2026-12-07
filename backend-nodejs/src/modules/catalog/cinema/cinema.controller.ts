@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
-import { isRuntimeException, messageOf } from '../../../common/errors';
+import { clientMessage, isRuntimeException } from '../../../common/errors';
 import { IntPipe, OptionalPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
 import { CINEMA_BEAN } from '../shared/java-types';
@@ -33,7 +33,7 @@ export class CinemaController {
       response.data = savedCinema;
       return ResponseEntity.status(201, response);
     } catch (e) {
-      response.message = 'Error: ' + messageOf(e);
+      response.message = 'Error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -57,7 +57,7 @@ export class CinemaController {
 
       return ResponseEntity.ok(response);
     } catch (e) {
-      response.message = 'Could not fetch cinema list: ' + messageOf(e);
+      response.message = 'Could not fetch cinema list: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -73,10 +73,10 @@ export class CinemaController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = messageOf(e);
+        response.message = clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -91,10 +91,10 @@ export class CinemaController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = 'Error: ' + messageOf(e);
+        response.message = 'Error: ' + clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -111,10 +111,10 @@ export class CinemaController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = 'Error: ' + messageOf(e);
+        response.message = 'Error: ' + clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'Update error: ' + messageOf(e);
+      response.message = 'Update error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }
@@ -128,10 +128,10 @@ export class CinemaController {
       return ResponseEntity.ok(response);
     } catch (e) {
       if (isRuntimeException(e)) {
-        response.message = 'Error: ' + messageOf(e);
+        response.message = 'Error: ' + clientMessage(e);
         return ResponseEntity.status(404, response);
       }
-      response.message = 'System error: ' + messageOf(e);
+      response.message = 'System error: ' + clientMessage(e);
       return ResponseEntity.status(500, response);
     }
   }

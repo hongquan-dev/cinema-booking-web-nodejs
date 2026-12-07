@@ -33,9 +33,12 @@ export const SIGNUP_SCHEMA = {
 export interface LoginDto {
   username: string;
   password: string;
+  /** OWASP A07-9: TOTP code, only needed when the account has MFA enabled */
+  otp: string | null;
 }
 
 export const LOGIN_SCHEMA = {
   username: { required: true, max: 50 } as StringRule,
   password: { required: true, max: 128 } as StringRule,
+  otp: { max: 10 } as StringRule,
 };

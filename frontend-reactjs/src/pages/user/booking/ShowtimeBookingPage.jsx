@@ -25,7 +25,6 @@ const ShowtimeBookingPage = () => {
     const [isMovieDetailsOpen, setIsMovieDetailsOpen] = useState(false);
 
     const dates = location.state?.dateList || [];
-    console.log("Dates: ", dates);
     const [seats, setSeats] = useState([]);
     const [selectedSeats, setSelectedSeats] = useState([]);
     const [priceMap, setPriceMap] = useState({ STANDARD: 0, VIP: 0, SWEETBOX: 0 });

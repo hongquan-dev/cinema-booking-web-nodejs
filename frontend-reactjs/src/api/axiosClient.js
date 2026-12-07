@@ -1,4 +1,8 @@
 import axios from "axios";
+import { getAccessToken, setAccessToken } from "./tokenStore.js";
+import { resetClientAuth } from "../auth/sessionStore.js";
+import { markSessionHint } from "../auth/authLogic.js";
+import { isMfaSetupRequired, mfaSetupRedirectTarget } from "../auth/mfaLogic.js";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
@@ -15,8 +19,8 @@ const axiosClient = axios.create({
 // Add a request interceptor
 axiosClient.interceptors.request.use(
   (config) => {
-    // Get token from local storage
-    const token = localStorage.getItem("accessToken");
+    // OWASP A04-1: the access token is kept in memory only (tokenStore), never in localStorage
+    const token = getAccessToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -29,18 +33,21 @@ axiosClient.interceptors.request.use(
 
 // One refresh at a time: concurrent 401s wait for the same refresh call.
 // The backend ROTATES the refresh cookie and treats a replayed old one as theft (all sessions revoked), so tabs
-// must not refresh in parallel either: a cross-tab lock serializes them, and a tab that waited reuses the access
-// token another tab just stored instead of refreshing again.
+// must not refresh in parallel either: a cross-tab lock serializes them, so the next tab only starts its refresh
+// once the previous one has received (and the browser stored) the rotated cookie. Inside a tab, a caller that
+// waited reuses the access token just stored in memory instead of refreshing again.
 let refreshPromise = null;
 // Also used by authApi.refresh (auto-login) so every refresh in the app goes through the same lock.
 export const refreshAccessToken = (failedToken) => {
   if (!refreshPromise) {
     const doRefresh = async () => {
-      const current = localStorage.getItem("accessToken");
+      const current = getAccessToken();
       if (current && current !== failedToken) return current;
       const res = await axios.post(`${API_BASE_URL}/api/auth/refresh`, null, { timeout: 15000, withCredentials: true });
       const { accessToken } = res.data;
-      localStorage.setItem("accessToken", accessToken);
+      setAccessToken(accessToken);
+      // session hint for the next page load (see authLogic.SESSION_HINT_KEY); cleared by resetClientAuth
+      markSessionHint(typeof localStorage === "undefined" ? null : localStorage);
       return accessToken;
     };
     refreshPromise = (navigator.locks ? navigator.locks.request("auth-refresh", doRefresh) : doRefresh()).finally(() => {
@@ -62,7 +69,7 @@ axiosClient.interceptors.response.use(
     const originalRequest = error.config;
     if (!originalRequest) return Promise.reject(error);
 
-    // login, refresh and signup answer 401 for bad credentials: never refresh for them. Logout does refresh + retry,
+    // login, refresh and signup answer 401 for bad credentials (and login 401 MFA_REQUIRED): never refresh for them. Logout does refresh + retry,
     // so an expired access token still revokes the session server-side and clears the HttpOnly cookie.
     if (/\/api\/auth\/(login|refresh|signup)/.test(originalRequest.url || "")) {
       return Promise.reject(error);
@@ -77,13 +84,18 @@ axiosClient.interceptors.response.use(
         accessToken = await refreshAccessToken(failedToken);
       } catch (refreshError) {
         // A missing or rejected (401) refresh cookie ends the session; a network/server error during refresh keeps it
-        if (refreshError.response?.status === 401) localStorage.clear();
+        if (refreshError.response?.status === 401) resetClientAuth();
         return Promise.reject(refreshError);
       }
 
       // Update authorization header and retry original request (once: _retry stays true)
       originalRequest.headers.Authorization = `Bearer ${accessToken}`;
       return axiosClient(originalRequest);
+    }
+    // OWASP A07-9: ADMIN_MFA_REQUIRED=true and this admin has no MFA yet -> admin profile page (2FA section)
+    if (isMfaSetupRequired(error) && typeof window !== "undefined") {
+      const target = mfaSetupRedirectTarget(window.location.pathname);
+      if (target) window.location.assign(target);
     }
     return Promise.reject(error);
   },

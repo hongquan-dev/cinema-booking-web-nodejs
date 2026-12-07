@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Raw, Repository } from 'typeorm';
-import { messageOf } from '../../../common/errors';
+import { wrapError } from '../../../common/errors';
 import { Page, PageRequest } from '../../../common/page';
 import { Cinema } from '../../../entities/cinema.entity';
 import { flush } from '../shared/hibernate';
@@ -39,7 +39,7 @@ export class CinemaService {
       entity.address = prop(bean, 'address', null) as any;
       entity.phoneNumber = prop(bean, 'phoneNumber', null);
     } catch (e) {
-      throw new Error('System error while saving cinema: ' + messageOf(e));
+      throw wrapError('System error while saving cinema: ', e);
     }
     // JAVA-PARITY: the INSERT/UPDATE runs at commit (outside the service's try/catch), so DB errors are not wrapped
     return flush(isNew ? 'insert' : 'update', 'cinemas', () => this.cinemaRepository.save(entity));
@@ -63,7 +63,7 @@ export class CinemaService {
       });
       return new Page(rows, pageable, total);
     } catch (e) {
-      throw new Error('Database error while retrieving cinemas: ' + messageOf(e));
+      throw wrapError('Database error while retrieving cinemas: ', e);
     }
   }
 

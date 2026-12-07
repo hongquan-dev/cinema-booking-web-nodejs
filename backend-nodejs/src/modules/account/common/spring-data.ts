@@ -69,9 +69,9 @@ export function translateSqlError(e: unknown, sql: string): unknown {
   if (d.position) pgMsg += `\n  Position: ${d.position}`;
   if (d.where) pgMsg += `\n  Where: ${d.where}`;
   const base = `could not execute statement [${pgMsg}] [${sql}]`;
-  if (code.startsWith('22')) return new Error(`${base}; SQL [${sql}]`); // DataException
+  if (code.startsWith('22')) return new Error(`${base}; SQL [${sql}]`, { cause: e }); // DataException
   let constraint: string | null;
   if (code === '23502') constraint = extractBetween(pgMsg, 'column "', '" violates not-null');
   else constraint = extractBetween(pgMsg, 'constraint "', '"');
-  return new Error(`${base}; SQL [${sql}]; constraint [${constraint}]`);
+  return new Error(`${base}; SQL [${sql}]; constraint [${constraint}]`, { cause: e }); // cause: see clientMessage()
 }

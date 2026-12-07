@@ -186,6 +186,9 @@ ngày phát hành gần nhất, có script `postinstall` không) bằng `npm vie
 Đã triển khai: `backend-nodejs/.npmrc` (`ignore-scripts`, `save-exact`, `audit-level=high`, `engine-strict`);
 README hướng dẫn `npm ci` / `pnpm install --frozen-lockfile`; lockfile được commit. Frontend: pnpm chỉ chạy build script của gói
 trong `allowBuilds` (`pnpm-workspace.yaml`), `package.json` có `packageManager: pnpm@12.21.0` và `engines.node >=22`.
+A03-5 (đã sửa): mọi `dependencies`/`devDependencies` của cả hai `package.json` được ghim exact đúng phiên bản đang có
+trong lockfile (`package-lock.json` `packages[""]` và `pnpm-lock.yaml` `importers['.'].specifiers` cập nhật theo); cây
+phụ thuộc không đổi. Riêng `overrides.typeorm.glob` của backend vẫn là khoảng `^14.0.8` (override, không phải phụ thuộc trực tiếp).
 
 ### B5. Sinh SBOM (một phần của A03-4)
 

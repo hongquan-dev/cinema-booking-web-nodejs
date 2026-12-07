@@ -30,6 +30,8 @@ export class AuthException extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    /** OWASP A07-9: machine-readable code for the client (e.g. MFA_REQUIRED) */
+    public readonly code?: string,
   ) {
     super(message);
   }
@@ -58,9 +60,92 @@ export function messageOf(e: unknown): string | null {
 /** Message sent to the client for unexpected errors (details only go to the server log). */
 export const GENERIC_ERROR_MESSAGE = 'Đã có lỗi xảy ra, vui lòng thử lại sau.';
 
-/** Errors carrying database/driver details (SQL text, constraint names...) that must never reach the client. */
+/** pg's DatabaseError: SQLSTATE code (5 chars) plus the server fields (severity, routine...). */
+function isPgDriverError(e: object): boolean {
+  const code = (e as { code?: unknown }).code;
+  return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) && ('severity' in e || 'routine' in e);
+}
+
+/** The error and its `cause` chain (bounded, cycle-safe). */
+function causeChain(e: unknown): unknown[] {
+  const chain: unknown[] = [];
+  let cur: unknown = e;
+  while (cur != null && chain.length < 8 && !chain.includes(cur)) {
+    chain.push(cur);
+    cur = typeof cur === 'object' ? (cur as { cause?: unknown }).cause : undefined;
+  }
+  return chain;
+}
+
+/**
+ * Errors carrying database/driver details (SQL text, constraint names...) that must never reach the client:
+ * TypeORM errors (QueryFailedError, EntityNotFoundError...), anything with a `driverError`, pg DatabaseError,
+ * also when found in the `cause` chain of a wrapping error.
+ */
 export function isDatabaseError(e: unknown): boolean {
-  return e instanceof TypeORMError || (e != null && typeof e === 'object' && 'driverError' in e);
+  return causeChain(e).some(
+    (c) =>
+      c instanceof TypeORMError ||
+      (c != null && typeof c === 'object' && ('driverError' in c || isPgDriverError(c))),
+  );
+}
+
+/**
+ * Messages that look like database/driver/infrastructure details (wrapped without `cause`, Hibernate-style
+ * "could not execute statement [...]" rebuilt by hibernate.ts / java-support.ts, connection errors...).
+ */
+export const DB_MESSAGE_PATTERN =
+  /duplicate key|violates|relation "|column "|syntax error|SQLSTATE|ECONNREFUSED|ETIMEDOUT|timeout|could not execute statement|SQL \[|QueryFailedError|TypeORM/i;
+
+/** Generic 4xx messages that replace database details (OWASP A10-11). */
+export const INVALID_REQUEST_MESSAGE = 'Invalid request';
+export const DATA_CONFLICT_MESSAGE = 'Data conflict';
+
+function sqlStateOf(e: unknown): string | null {
+  for (const c of causeChain(e)) {
+    if (c == null || typeof c !== 'object') continue;
+    const d = (c as { driverError?: unknown }).driverError ?? c;
+    const code = (d as { code?: unknown })?.code;
+    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return code;
+  }
+  return null;
+}
+
+/** True when the error (or its cause chain) is a database error or its message leaks database details. */
+export function isDatabaseLeak(e: unknown): boolean {
+  if (isDatabaseError(e)) return true;
+  return causeChain(e).some((c) => {
+    const m = messageOf(c);
+    return m != null && DB_MESSAGE_PATTERN.test(m);
+  });
+}
+
+/**
+ * OWASP A10-11: message of `e` that is safe to put in a 4xx body (drop-in for messageOf in controllers).
+ * Business messages are kept as they are; database errors (directly, through `cause`, or whose message matches
+ * DB_MESSAGE_PATTERN) become "Data conflict" (unique violation 23505) or "Invalid request", and the details are
+ * logged (DB_ERROR_MASKED) instead of being sent.
+ */
+export function clientMessage(e: unknown, extract: (e: unknown) => string | null = messageOf): string | null {
+  if (!isDatabaseLeak(e)) return extract(e);
+  const sqlState = sqlStateOf(e);
+  securityLog('DB_ERROR_MASKED', {
+    outcome: 'error',
+    sqlState,
+    error: messageOf(e),
+    cause: causeChain(e).slice(1).map(messageOf),
+  });
+  return sqlState === '23505' || /duplicate key|unique constraint/i.test(messageOf(e) ?? '')
+    ? DATA_CONFLICT_MESSAGE
+    : INVALID_REQUEST_MESSAGE;
+}
+
+/**
+ * Error a service throws to wrap a lower-level failure: keeps `cause` (so clientMessage recognises a database
+ * error) and only appends the cause's message when it is not a database error.
+ */
+export function wrapError(prefix: string, e: unknown): Error {
+  return new Error(prefix + (isDatabaseLeak(e) ? 'database error' : messageOf(e)), { cause: e });
 }
 
 export interface ErrorResponse {

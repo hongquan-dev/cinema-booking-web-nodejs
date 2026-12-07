@@ -9,6 +9,7 @@ import {
   sameHash,
   setRefreshCookie,
 } from '../../../auth/refresh-token';
+import { REFRESH_GRACE_MS } from '../../../auth/refresh-grace';
 import { SecurityMiddleware } from '../../../auth/security.middleware';
 import type { CloudinaryService } from '../../../common/cloudinary.service';
 import type { MailService } from '../../../common/mail.service';
@@ -17,7 +18,8 @@ import { User } from '../../../entities/user.entity';
 import type { VerificationToken } from '../../../entities/verification-token.entity';
 import { bcryptEncode } from '../common/java-compat';
 import { UserService } from '../user/user.service';
-import { AuthController } from './auth.controller';
+import { fakeUsersQueryBuilder } from '../../../testing/fake-users-query-builder';
+import { AuthController, REFRESH_INVALID_MESSAGE } from './auth.controller';
 import { AuthService } from './auth.service';
 import type { UserDetailsServiceImpl } from './user-details.service';
 
@@ -63,6 +65,7 @@ function makeDb() {
       Object.assign(row, set);
       return { affected: 1 };
     }),
+    createQueryBuilder: fakeUsersQueryBuilder((id) => (row.id === id ? (row as unknown as Record<string, unknown>) : null)),
   };
   const jwtUtil = new JwtUtil();
   const controller = new AuthController(
@@ -173,11 +176,14 @@ describe('POST /api/auth/refresh: rotation and reuse detection (OWASP A07-7)', (
     await controller.refreshToken(reqWith(first), a.res);
     const second = a.cookies[REFRESH_COOKIE_NAME]!.value;
     const versionBefore = row.tokenVersion;
+    const t0 = Date.now();
+    controller.refreshGrace.now = () => t0 + REFRESH_GRACE_MS + 1; // outside the grace window
 
     const replay = makeRes();
     const r = await controller.refreshToken(reqWith(first), replay.res);
     expect(r.statusCode).toBe(401);
-    expect(r.body).toBe('Refresh Token reuse detected. Please log in again');
+    expect(r.body).toBe(REFRESH_INVALID_MESSAGE);
+    expect(events().some((e) => e.event === 'AUTH_REFRESH_FAILED' && e.reason === 'reuse_detected')).toBe(true);
     expect(replay.mock.clearCookie).toHaveBeenCalledWith(REFRESH_COOKIE_NAME, expect.objectContaining({ path: '/api/auth' }));
     expect(row.refreshTokenHash).toBeNull();
     expect(row.tokenVersion).toBe(versionBefore + 1);
@@ -203,6 +209,15 @@ describe('POST /api/auth/refresh: rotation and reuse detection (OWASP A07-7)', (
     const { token } = await login(controller);
     expect((await controller.refreshToken(reqWith(null), makeRes().res)).statusCode).toBe(401);
     expect((await controller.refreshToken(reqWith(token, 'https://evil.example'), makeRes().res)).statusCode).toBe(403);
+  });
+
+  it('a guest probe without cookie is not logged (cannot feed TOKEN_ABUSE_IP); a bad cookie is', async () => {
+    const { controller } = makeDb();
+    lines = [];
+    await controller.refreshToken(reqWith(null), makeRes().res);
+    expect(events().filter((e) => e.event === 'AUTH_REFRESH_FAILED')).toHaveLength(0);
+    await controller.refreshToken(reqWith('not-a-jwt'), makeRes().res);
+    expect(events().filter((e) => e.event === 'AUTH_REFRESH_FAILED')).toHaveLength(1);
   });
 });
 
@@ -245,6 +260,139 @@ describe('session revocation (OWASP A07-5)', () => {
     const r = await controller.logout(principal, reqWith(token, 'http://localhost:5173'), out.res);
     expect(r.statusCode).toBe(200);
     expect(out.mock.clearCookie).toHaveBeenCalledWith(REFRESH_COOKIE_NAME, expect.objectContaining({ httpOnly: true }));
+    expect(row.refreshTokenHash).toBeNull();
+    expect((await controller.refreshToken(reqWith(token), makeRes().res)).statusCode).toBe(401);
+  });
+});
+
+describe('token type claim: access vs refresh', () => {
+  function bearer(jwtUtil: JwtUtil, repo: unknown, token: string) {
+    const middleware = new SecurityMiddleware(jwtUtil, repo as Repository<User>);
+    const res: Record<string, jest.Mock> = { end: jest.fn(), json: jest.fn() };
+    res.status = jest.fn(() => res);
+    const next = jest.fn();
+    const req = { path: '/api/users/me', method: 'GET', headers: { authorization: `Bearer ${token}` } };
+    return middleware.use(req as unknown as Request, res as unknown as Response, next).then(() => ({ res, next, req }));
+  }
+
+  it('a refresh token used as Bearer -> 401 (wrong_token_type); the access token passes', async () => {
+    const { controller, repo, jwtUtil } = makeDb();
+    const { response, token } = await login(controller);
+    expect(jwtUtil.extractClaims(token).typ).toBe('refresh');
+    const refused = await bearer(jwtUtil, repo, token);
+    expect(refused.res.status).toHaveBeenCalledWith(401);
+    expect(refused.next).not.toHaveBeenCalled();
+    expect(events().some((e) => e.event === 'AUTH_TOKEN_INVALID' && e.reason === 'wrong_token_type')).toBe(true);
+
+    const access = (response.body as { accessToken: string }).accessToken;
+    expect(jwtUtil.extractClaims(access).typ).toBe('access');
+    const ok = await bearer(jwtUtil, repo, access);
+    expect(ok.next).toHaveBeenCalled();
+  });
+
+  it('an access token in the refresh cookie -> 401, nothing rotated or revoked', async () => {
+    const { controller, row } = makeDb();
+    const { response, token } = await login(controller);
+    const access = (response.body as { accessToken: string }).accessToken;
+    const version = row.tokenVersion;
+    const r = await controller.refreshToken(reqWith(access), makeRes().res);
+    expect(r.statusCode).toBe(401);
+    expect(r.body).toBe(REFRESH_INVALID_MESSAGE);
+    expect(row.tokenVersion).toBe(version);
+    expect(row.refreshTokenHash).toBe(hashToken(token));
+    expect(events().some((e) => e.event === 'AUTH_REFRESH_FAILED' && e.reason === 'wrong_token_type')).toBe(true);
+  });
+});
+
+describe('refresh grace window (parallel refreshes)', () => {
+  it('the rotated-out token presented again within 10 s gets an access token, no cookie, nothing revoked', async () => {
+    const { controller, row, jwtUtil } = makeDb();
+    const { token } = await login(controller);
+    const t0 = Date.now();
+    controller.refreshGrace.now = () => t0;
+    const a = makeRes();
+    expect((await controller.refreshToken(reqWith(token), a.res)).statusCode).toBe(200);
+    const rotated = a.cookies[REFRESH_COOKIE_NAME]!.value;
+    const version = row.tokenVersion;
+
+    controller.refreshGrace.now = () => t0 + REFRESH_GRACE_MS - 1;
+    const b = makeRes();
+    const r = await controller.refreshToken(reqWith(token), b.res);
+    expect(r.statusCode).toBe(200);
+    const access = (r.body as { accessToken: string }).accessToken;
+    expect(jwtUtil.extractClaims(access).typ).toBe('access');
+    expect(JwtUtil.versionOf(jwtUtil.extractClaims(access))).toBe(version);
+    expect(b.mock.cookie).not.toHaveBeenCalled();
+    expect(b.mock.clearCookie).not.toHaveBeenCalled();
+    expect(row.tokenVersion).toBe(version);
+    expect(row.refreshTokenHash).toBe(hashToken(rotated));
+    expect(events().some((e) => e.event === 'AUTH_REFRESH_REUSE')).toBe(false);
+    // the cookie of the winning refresh keeps working
+    expect((await controller.refreshToken(reqWith(rotated), makeRes().res)).statusCode).toBe(200);
+  });
+
+  it('a token two rotations old is not in the window (only the last rotated-out token is)', async () => {
+    const { controller, row } = makeDb();
+    const { token: first } = await login(controller);
+    const a = makeRes();
+    await controller.refreshToken(reqWith(first), a.res);
+    await controller.refreshToken(reqWith(a.cookies[REFRESH_COOKIE_NAME]!.value), makeRes().res);
+    const version = row.tokenVersion;
+    expect((await controller.refreshToken(reqWith(first), makeRes().res)).statusCode).toBe(401);
+    expect(row.tokenVersion).toBe(version + 1);
+  });
+});
+
+describe('refresh: one generic 401 message, reason only in the security log', () => {
+  it.each([
+    ['missing', null],
+    ['invalid', 'not-a-jwt'],
+  ])('%s', async (reason, cookie) => {
+    const { controller } = makeDb();
+    const r = await controller.refreshToken(reqWith(cookie), makeRes().res);
+    expect(r.statusCode).toBe(401);
+    expect(r.body).toBe(REFRESH_INVALID_MESSAGE);
+    if (cookie) expect(events().some((e) => e.event === 'AUTH_REFRESH_FAILED' && String(e.reason).startsWith(reason))).toBe(true);
+  });
+
+  it('superseded token and expired token: same body', async () => {
+    const { controller, jwtUtil } = makeDb();
+    const { token: old } = await login(controller);
+    await login(controller);
+    const superseded = await controller.refreshToken(reqWith(old), makeRes().res);
+    const expired = await controller.refreshToken(reqWith(jwtUtil.generateRefreshToken('alice', false, 0, -10)), makeRes().res);
+    expect(superseded.body).toBe(REFRESH_INVALID_MESSAGE);
+    expect(expired.body).toBe(REFRESH_INVALID_MESSAGE);
+    const reasons = events().filter((e) => e.event === 'AUTH_REFRESH_FAILED').map((e) => e.reason);
+    expect(reasons).toEqual(expect.arrayContaining(['revoked_or_superseded', 'expired']));
+  });
+});
+
+describe('atomic token_version bump (no full-entity save)', () => {
+  it('login and logout increment token_version in one UPDATE ... RETURNING, never save()', async () => {
+    const { controller, row, repo } = makeDb();
+    await login(controller);
+    expect(row.tokenVersion).toBe(1);
+    const { token } = await login(controller);
+    expect(row.tokenVersion).toBe(2);
+    const principal = (await repo.findOne({ where: { username: 'alice' } }))!;
+    await controller.logout(principal, reqWith(token), makeRes().res);
+    expect(row.tokenVersion).toBe(3);
+    expect(row.refreshTokenHash).toBeNull();
+    expect(repo.createQueryBuilder).toHaveBeenCalledTimes(3);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('a login whose version was bumped again meanwhile does not store its refresh token (newer change wins)', async () => {
+    const { controller, row, repo } = makeDb();
+    // a concurrent logout lands between the bump and the hash write of this login
+    const casUpdate = repo.update.getMockImplementation()!;
+    repo.update.mockImplementationOnce(async (where, set) => {
+      row.tokenVersion += 1;
+      row.refreshTokenHash = null;
+      return casUpdate(where, set); // WHERE id = ? AND token_version = <this login's version> -> 0 rows
+    });
+    const { token } = await login(controller);
     expect(row.refreshTokenHash).toBeNull();
     expect((await controller.refreshToken(reqWith(token), makeRes().res)).statusCode).toBe(401);
   });

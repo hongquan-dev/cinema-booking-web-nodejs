@@ -14,6 +14,7 @@ import {
   springPage,
 } from '../common/java-support';
 import { MovieShowtimeResponse, ShowtimeInfo, ShowtimeRequest } from './dto/showtime.dto';
+import { LIKE_ESCAPE, likeContaining } from '../../../common/sql-like';
 
 const INSERT_SQL =
   'insert into showtimes (base_price,created_at,end_time,format,movie_id,room_id,start_time,updated_at,id) values (?,?,?,?,?,?,?,?,?)';
@@ -186,15 +187,15 @@ export class ShowtimeService {
     if (page < 1) page = 1;
     const pr = PageRequest.of(page - 1, size);
 
-    // JAVA-PARITY: LIKE with the raw value (no escaping of % / _), "" matches everything.
-    const like = (col: string, param: string) =>
-      `LOWER(CAST(${col} AS text)) LIKE LOWER(CONCAT('%', CAST(:${param} AS text), '%'))`;
+    // OWASP A05-3 (deviates from Java, which used the raw value): '%', '_' and '\' are matched literally;
+    // "" still matches everything.
+    const like = (col: string, param: string) => `LOWER(CAST(${col} AS text)) LIKE LOWER(CAST(:${param} AS text)) ${LIKE_ESCAPE}`;
     const qb = this.baseQuery().where(
       new Brackets((w) => {
         w.where('1=1');
-        if (movieName != null) w.andWhere(like('m.movieName', 'movieName'), { movieName });
-        if (roomName != null) w.andWhere(like('r.name', 'roomName'), { roomName });
-        if (cinemaName != null) w.andWhere(like('c.name', 'cinemaName'), { cinemaName });
+        if (movieName != null) w.andWhere(like('m.movieName', 'movieName'), { movieName: likeContaining(movieName) });
+        if (roomName != null) w.andWhere(like('r.name', 'roomName'), { roomName: likeContaining(roomName) });
+        if (cinemaName != null) w.andWhere(like('c.name', 'cinemaName'), { cinemaName: likeContaining(cinemaName) });
       }),
     );
     qb.orderBy('c.name', 'ASC').addOrderBy('s.startTime', 'ASC').skip(pr.offset).take(pr.size);

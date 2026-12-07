@@ -1,18 +1,71 @@
 /**
  * OWASP A10-14: message to show for a failed request. The server's own message is used only for 4xx business
- * errors (400, 403, 404, 409, ...); 5xx, network errors and anything that looks like an internal detail fall back
- * to a fixed Vietnamese message.
+ * errors (400, 403, 404, 409, ...) when it is a short plain string; 5xx, network errors, objects/arrays, HTML pages,
+ * stack traces and anything that looks like an internal detail fall back to a fixed Vietnamese message.
+ * Known machine-readable `code`s and known English backend messages are translated to Vietnamese.
  */
-const INTERNAL_DETAIL = /SQL|could not execute|Exception|constraint|stack|at \w+ \(|relation "|ECONN|Hibernate/i;
+export const DEFAULT_ERROR_MESSAGE = "Đã có lỗi xảy ra, vui lòng thử lại";
+export const RATE_LIMIT_MESSAGE = "Bạn thao tác quá nhiều lần, vui lòng thử lại sau";
+export const NETWORK_ERROR_MESSAGE = "Không thể kết nối tới máy chủ, vui lòng kiểm tra mạng và thử lại";
 
-export function getErrorMessage(error, fallback = "Đã có lỗi xảy ra, vui lòng thử lại") {
-  const status = error?.response?.status;
-  if (status === 429) return "Bạn thao tác quá nhiều lần, vui lòng thử lại sau";
-  if (!status || status < 400 || status >= 500) return fallback;
+// Stable error codes sent by the backend (`{ code, message }`)
+export const ERROR_CODE_MESSAGES = Object.freeze({
+  EMAIL_NOT_VERIFIED: "Bạn cần xác thực email trước khi thực hiện thao tác này",
+  ADMIN_CANNOT_BOOK: "Tài khoản quản trị không được đặt vé",
+  // OWASP A07-9
+  MFA_REQUIRED: "Vui lòng nhập mã xác thực 6 số từ ứng dụng Authenticator",
+  MFA_SETUP_REQUIRED: "Tài khoản quản trị cần bật xác thực hai bước trước khi tiếp tục",
+});
+
+// Known English backend messages → Vietnamese
+export const KNOWN_MESSAGES = Object.freeze({
+  "Old password is incorrect": "Mật khẩu cũ không chính xác",
+  "Current password is incorrect": "Mật khẩu hiện tại không đúng",
+  "Current password is required to change the email": "Vui lòng nhập mật khẩu hiện tại để đổi email",
+  "Email already exists in the system": "Email đã có người sử dụng",
+  "Phone number already exists in the system": "Số điện thoại đã có người sử dụng",
+  "Invalid authentication code": "Mã xác thực không đúng",
+  "Current password or authentication code is incorrect": "Mật khẩu hiện tại hoặc mã xác thực không đúng",
+  "Two-factor authentication is already enabled": "Xác thực hai bước đã được bật",
+  "Two-factor authentication is not enabled": "Xác thực hai bước chưa được bật",
+  "Start the two-factor setup first": "Vui lòng bắt đầu cài đặt xác thực hai bước trước",
+});
+
+const MAX_MESSAGE_LENGTH = 200;
+const INTERNAL_DETAIL = /SQL|could not execute|Exception|constraint|stack|at \w+ \(|\n\s+at |relation "|ECONN|Hibernate|TypeORM|QueryFailed|undefined|null\b|\[object /i;
+const HTML_LIKE = /<\s*[a-z!/]/i;
+
+const statusOf = (error) => error?.response?.status;
+
+// Machine-readable code of a 4xx error (string), or null
+export function getErrorCode(error) {
+  const code = error?.response?.data?.code;
+  return typeof code === "string" ? code : null;
+}
+
+// True when `message` is safe to show verbatim (short plain text, no markup or internal detail)
+export function isDisplayableMessage(message) {
+  return (
+    typeof message === "string" &&
+    message.trim().length > 0 &&
+    message.length <= MAX_MESSAGE_LENGTH &&
+    !HTML_LIKE.test(message) &&
+    !INTERNAL_DETAIL.test(message)
+  );
+}
+
+export function getErrorMessage(error, fallback = DEFAULT_ERROR_MESSAGE) {
+  const status = statusOf(error);
+  if (status === 429) return RATE_LIMIT_MESSAGE;
+  if (!status) return error?.response === undefined && error?.request ? NETWORK_ERROR_MESSAGE : fallback;
+  if (status < 400 || status >= 500) return fallback;
+
+  const code = getErrorCode(error);
+  if (code && Object.hasOwn(ERROR_CODE_MESSAGES, code)) return ERROR_CODE_MESSAGES[code];
+
   const data = error.response.data;
-  const message = typeof data === "string" ? data : data?.message;
-  if (typeof message !== "string" || !message.trim() || message.length > 200 || INTERNAL_DETAIL.test(message)) {
-    return fallback;
-  }
-  return message;
+  const message = typeof data === "string" ? data : typeof data?.message === "string" ? data.message : null;
+  if (message !== null && Object.hasOwn(KNOWN_MESSAGES, message.trim())) return KNOWN_MESSAGES[message.trim()];
+  if (!isDisplayableMessage(message)) return fallback;
+  return message.trim();
 }

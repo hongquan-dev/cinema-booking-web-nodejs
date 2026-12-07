@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { User, LogOut, ChevronDown, Bell, ShieldCheck, Activity, Users, Clock as ClockIcon, Sparkles, Settings } from 'lucide-react';
-import authApi from '../../../services/authApi';
+import { useLogout, useSession } from '../../../auth/session';
 import { useNavigate } from 'react-router-dom';
 import useConfirm from '../../../hooks/useConfirm';
 
@@ -15,21 +15,21 @@ const HeaderAdmin = () => {
         return () => clearInterval(timer);
     }, []);
 
-    const storedName = localStorage.getItem('fullName');
-    const userName = localStorage.getItem('username');
+    // Display only: the in-memory, server-confirmed session (GET /api/users/me)
+    const session = useSession();
+    const storedName = session.user?.fullName;
+    const userName = session.user?.username || '';
     const fullName = (storedName && storedName !== "null" && storedName.trim() !== '') ? storedName : userName;
-    const firstLetter = fullName.charAt(0).toUpperCase();
+    const firstLetter = (fullName.charAt(0) || '?').toUpperCase();
+    const logout = useLogout();
 
     // Handle when user clicks logout
     const handleLogout = async () => {
         try {
             const tmp = await confirm("Đăng xuất", "Bạn có chắc chắn muốn đăng xuất?");
-            if (tmp) {
-                const response = await authApi.logout();
-                localStorage.clear();
-                navigate('/homepage');
-            }
             setIsOpen(false);
+            // OWASP A07-10: client state is cleared even if the logout API fails, then /login
+            if (tmp) await logout();
             return;
         }
         catch (error) {

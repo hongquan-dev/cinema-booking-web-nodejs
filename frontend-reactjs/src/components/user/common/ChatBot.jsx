@@ -5,6 +5,17 @@ import chatBotApi from '../../../services/chatBotApi';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
+import { createChatUrlTransform, parseAllowedHosts } from '../../../utils/safeUrl';
+
+// OWASP A05-7: chatbot answers come from an LLM and are untrusted. No raw HTML (skipHtml, no rehype-raw), no
+// images, and links limited to http(s) (optionally to VITE_CHAT_LINK_HOSTS); a filtered link is shown as text.
+const chatUrlTransform = createChatUrlTransform(parseAllowedHosts(import.meta.env.VITE_CHAT_LINK_HOSTS));
+const MARKDOWN_COMPONENTS = {
+    // eslint-disable-next-line no-unused-vars
+    a: ({ node, href, children }) => href
+        ? <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-400 hover:underline">{children}</a>
+        : <span>{children}</span>,
+};
 
 const ChatBot = () => {
     const [isOpen, setIsOpen] = useState(false);
@@ -235,9 +246,11 @@ const ChatBot = () => {
                                             ) : (
                                                 <ReactMarkdown
                                                     remarkPlugins={[remarkGfm, remarkBreaks]}
-                                                    components={{
-                                                        a: ({ node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline" />
-                                                    }}
+                                                    skipHtml
+                                                    urlTransform={chatUrlTransform}
+                                                    disallowedElements={['img']}
+                                                    unwrapDisallowed
+                                                    components={MARKDOWN_COMPONENTS}
                                                 >
                                                     {msg.text}
                                                 </ReactMarkdown>

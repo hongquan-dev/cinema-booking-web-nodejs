@@ -3,6 +3,8 @@ import { X, Eye, EyeOff, Loader2 } from 'lucide-react';
 import userApi from '../../../services/userApi';
 import useNotification from '../../../hooks/useNotification';
 import { validatePassword } from '../../../utils/passwordPolicy';
+import { resetClientAuth } from '../../../auth/sessionStore';
+import { getErrorMessage } from '../../../utils/errorMessage';
 
 const ChangePasswordModal = ({ isOpen, onClose, userId }) => {
     const [showOldPassword, setShowOldPassword] = useState(false);
@@ -51,18 +53,11 @@ const ChangePasswordModal = ({ isOpen, onClose, userId }) => {
             await notify("Thành công", "Thay đổi mật khẩu thành công", "success");
             onClose();
             // OWASP A07-5: the backend revoked every session (refresh cookie + access tokens): log in again
-            localStorage.clear();
+            resetClientAuth();
             window.location.assign('/login');
         } catch (error) {
-            const errorMessage = error.response?.data?.message || "Mật khẩu cũ không chính xác hoặc đã có lỗi xảy ra";
-            if (errorMessage === "Old password is incorrect") {
-                notify("Thất bại", "Mật khẩu cũ không chính xác", "error");
-            } else {
-                const status = error.response?.status;
-                notify("Thất bại", status === 429 ? "Bạn đã thử quá nhiều lần, vui lòng thử lại sau"
-                    : status === 400 && error.response?.data?.message ? error.response.data.message
-                    : "Lỗi khi thay đổi mật khẩu", "error");
-            }
+            // OWASP A10-14: only a short 4xx business message (translated when known) is shown, never raw server data
+            notify("Thất bại", getErrorMessage(error, "Lỗi khi thay đổi mật khẩu"), "error");
         } finally {
             setLoading(false);
         }

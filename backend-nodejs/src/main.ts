@@ -11,6 +11,15 @@ import { sendErrorResponse } from './common/errors';
 import { buildCorsOptions, buildHelmetOptions, parseBodyLimit, parseCorsOrigins } from './common/http-security';
 import { requestContextMiddleware, securityLog } from './common/security-log';
 import { parseSameSite } from './auth/refresh-token';
+import { CLIENT_ERROR_PARSER_OPTIONS, CLIENT_ERROR_PATH } from './modules/client-errors/client-errors.controller';
+import {
+  applyHttpServerTimeouts,
+  assertAlertWebhookUrl,
+  assertDbUsername,
+  assertJwtSecret,
+  assertMfaEncryptionKey,
+  buildHttpServerTimeouts,
+} from './common/startup-checks';
 import { appConfig } from './config';
 
 async function bootstrap() {
@@ -53,10 +62,26 @@ async function bootstrap() {
   const formParser = urlencoded({ extended: true, limit: bodyLimit });
   const bodyError = (req: Request, res: Response, next: NextFunction) => (err?: unknown) =>
     err ? sendErrorResponse(err, req, res) : next();
+  // OWASP A09-8: the public browser error report gets its own, much smaller limit (8kb); text/plain is accepted for
+  // navigator.sendBeacon. The generic parsers below then skip the already-read body.
+  const clientErrorParser = json(CLIENT_ERROR_PARSER_OPTIONS);
+  app.use(CLIENT_ERROR_PATH, (req: Request, res: Response, next: NextFunction) =>
+    clientErrorParser(req, res, bodyError(req, res, next)),
+  );
   app.use((req: Request, res: Response, next: NextFunction) =>
     jsonParser(req, res, bodyError(req, res, () => formParser(req, res, bodyError(req, res, next)))),
   );
   app.use(requestContextMiddleware()); // restore the log context lost in the body parser callbacks
+
+  // OWASP A04-3: refuse to start with a missing / short / sample JWT_SECRET (.env is loaded by now)
+  assertJwtSecret(process.env.JWT_SECRET);
+  // OWASP A09-7: optional alert webhook, https required in production
+  assertAlertWebhookUrl(appConfig.alertWebhookUrl);
+  assertMfaEncryptionKey(appConfig.mfaEncryptionKey, appConfig.adminMfaRequired); // OWASP A07-9
+  // OWASP A02-9: production must not run as the postgres superuser (DB_ALLOW_SUPERUSER=true to override)
+  assertDbUsername(appConfig.db.username);
+  // OWASP A10-B2: bound slow requests (slowloris) and idle keep-alive sockets
+  applyHttpServerTimeouts(app.getHttpServer(), buildHttpServerTimeouts(appConfig.httpRequestTimeoutMs));
 
   app.enableShutdownHooks(); // close DB connections cleanly on SIGTERM
   await app.listen(appConfig.port);

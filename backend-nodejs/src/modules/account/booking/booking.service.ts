@@ -9,6 +9,7 @@ import { securityLog } from '../../../common/security-log';
 import { Showtime } from '../../../entities/showtime.entity';
 import { Ticket } from '../../../entities/ticket.entity';
 import { User } from '../../../entities/user.entity';
+import { createRefundRequest } from '../payment/payment-ledger';
 import { JavaIllegalArgumentException, JavaNullPointerException, javaTrim } from '../common/java-compat';
 import { HIBERNATE_SQL, offsetOf, springPage, translateSqlError } from '../common/spring-data';
 import {
@@ -17,6 +18,7 @@ import {
   SeatWithStatusResponse,
   TicketListResponse,
 } from './dto/booking.dto';
+import { LIKE_ESCAPE, likeContainingOrNull } from '../../../common/sql-like';
 
 const ENTITY = 'com.example.cinema_booking_backend.entity';
 
@@ -27,6 +29,13 @@ export const CANCEL_CUTOFF_MINUTES = 60;
 const ORDER_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const ORDER_CODE_RANDOM_LENGTH = 12;
 const ORDER_CODE_MAX_ATTEMPTS = 5;
+
+/**
+ * OWASP A04 (NOT IN JAVA): row-locks every ticket of an order. Shared by the VNPay IPN (PaymentService.processIpn)
+ * and cancelBooking so both take the locks in the same (id) order - no deadlock - and the second one waits for the
+ * first to commit, then reads the committed status (READ COMMITTED: each later statement sees the new data).
+ */
+export const LOCK_ORDER_TICKETS_SQL = 'SELECT t.id FROM tickets t WHERE t.order_code = $1 ORDER BY t.id FOR UPDATE';
 
 /** LocalDate.parse(ISO_LOCAL_DATE) validity (calendar-checked). */
 function isValidLocalDate(s: string): boolean {
@@ -129,10 +138,11 @@ export class BookingService {
     const from =
       'FROM tickets t JOIN showtimes s ON s.id = t.showtime_id JOIN movies m ON m.id = s.movie_id ' +
       'WHERE (CAST($1 AS date) IS NULL OR CAST(t.created_at AS date) = CAST($1 AS date)) ' +
-      "AND (CAST($2 AS text) IS NULL OR LOWER(CAST(m.movie_name AS text)) LIKE LOWER(('%' || CAST($2 AS text) || '%'))) " +
-      "AND (CAST($3 AS text) IS NULL OR LOWER(CAST(t.order_code AS text)) LIKE LOWER(('%' || CAST($3 AS text) || '%'))) " +
+      // OWASP A05-3 (deviates from Java): '%', '_' and '\' in the filters are matched literally
+      `AND (CAST($2 AS text) IS NULL OR LOWER(CAST(m.movie_name AS text)) LIKE LOWER(CAST($2 AS text)) ${LIKE_ESCAPE}) ` +
+      `AND (CAST($3 AS text) IS NULL OR LOWER(CAST(t.order_code AS text)) LIKE LOWER(CAST($3 AS text)) ${LIKE_ESCAPE}) ` +
       'GROUP BY t.order_code, t.showtime_id, t.status';
-    const params = [filterDate, movieFilter, codeFilter];
+    const params = [filterDate, likeContainingOrNull(movieFilter), likeContainingOrNull(codeFilter)];
 
     const rows: any[] = await this.dataSource.query(
       `SELECT t.order_code, t.showtime_id, SUM(t.final_price) AS final_price, t.status, MAX(t.created_at) AS create_at ${from} ` +
@@ -254,7 +264,9 @@ export class BookingService {
    */
   async cancelBooking(orderCode: string, me: User): Promise<void> {
     await this.dataSource.transaction(async (m) => {
-      const tickets = await this.findByOrderCode(m, orderCode);
+      // OWASP A04: lock first, then decide (status + refund) on the locked rows. Without the lock a concurrent
+      // IPN could set BOOKED after our read and we would overwrite it with CANCELLED without queuing a refund.
+      const tickets = await this.lockByOrderCode(m, orderCode);
 
       if (tickets.length === 0 || !tickets.every((t) => isOwnerOrAdmin(t.user?.id, me))) {
         throw new Error('No tickets found with order code: ' + orderCode);
@@ -275,6 +287,7 @@ export class BookingService {
       }
 
       const previousStatus = firstTicket.status;
+      const paidTickets = tickets.filter((t) => t.status === 'BOOKED');
       for (const ticket of tickets) ticket.status = 'CANCELLED';
 
       try {
@@ -290,12 +303,29 @@ export class BookingService {
         previousStatus,
         ticketCount: tickets.length,
       });
+      // OWASP A06-7: a cancelled paid order is queued for refund (same transaction; a missing
+      // refund_requests table only logs an ALERT). The VNPay refund itself is done by an admin.
+      if (paidTickets.length > 0) {
+        const ownerId = tickets[0].user?.id ?? null;
+        await createRefundRequest(m, {
+          orderCode,
+          userId: ownerId,
+          amount: paidTickets.reduce((sum, t) => sum + Number(t.finalPrice ?? 0), 0),
+          reason: ownerId === me.id ? 'USER_CANCELLED' : 'ADMIN_CANCELLED',
+        });
+      }
     });
   }
 
   /** ticketRepository.findByOrderCode (plain query order). */
   private async findByOrderCode(m: EntityManager, orderCode: string): Promise<Ticket[]> {
     const rows: { id: string }[] = await m.query('SELECT t.id FROM tickets t WHERE t.order_code = $1', [orderCode]);
+    return loadInOrder(m, Ticket, rows.map((r) => r.id));
+  }
+
+  /** ticketRepository.findByOrderCode with SELECT ... FOR UPDATE (LOCK_ORDER_TICKETS_SQL); loaded after the lock. */
+  private async lockByOrderCode(m: EntityManager, orderCode: string): Promise<Ticket[]> {
+    const rows: { id: string }[] = await m.query(LOCK_ORDER_TICKETS_SQL, [orderCode]);
     return loadInOrder(m, Ticket, rows.map((r) => r.id));
   }
 

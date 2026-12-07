@@ -183,7 +183,7 @@ describe('validateCreatePayment (OWASP A06-1, A06-3)', () => {
 });
 
 describe('PaymentService.createPaymentUrl (server-side price, OWASP A06-1)', () => {
-  const me = { id: 'u1', role: 'ROLE_USER' } as unknown as User;
+  const me = { id: 'u1', role: 'ROLE_USER', isVerified: true } as unknown as User;
   const request = { rawHeaders: [], socket: { remoteAddress: '127.0.0.1' } } as unknown as Request;
   // 2099-12-05 is a Saturday -> WEEKEND (a future showtime: started showtimes are rejected, OWASP A06-6)
   const showtime = { id: SHOWTIME_ID, format: '2D', startTime: '2099-12-05T19:30:00', room: { id: 'r1' } } as Showtime;
