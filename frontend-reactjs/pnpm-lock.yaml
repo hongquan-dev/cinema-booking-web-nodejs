@@ -227,8 +227,8 @@ importers:
         specifier: 2.0.8
         version: 2.0.8
       swiper:
-        specifier: 12.1.4
-        version: 12.1.4
+        specifier: 14.5.0
+        version: 14.5.0
     devDependencies:
       '@eslint/js':
         specifier: 9.39.5
@@ -1974,8 +1974,8 @@ packages:
     resolution: {integrity: sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==}
     engines: {node: '>=8'}
 
-  swiper@12.1.4:
-    resolution: {integrity: sha512-bihiwoKMOQwW8FfdUbo1DgkVH25E+4ZELIq0oopL1KTKBteLuaTMi/wwFjMxtlhTkk45k3XQ89D1Fvv0spSqBA==}
+  swiper@14.5.0:
+    resolution: {integrity: sha512-d4fR/Dj27KfLksSpz9/Ji2PdZJZZPTLBP83vZGHfJEDuWBt8EPXMpy9aM7KEEE+oSWR7T2i7lfrgJMdaox8WSg==}
     engines: {node: '>= 4.7.0'}
 
   tailwindcss@4.3.5:
@@ -3918,7 +3918,7 @@ snapshots:
     dependencies:
       has-flag: 4.0.0
 
-  swiper@12.1.4: {}
+  swiper@14.5.0: {}
 
   tailwindcss@4.3.5: {}
 
