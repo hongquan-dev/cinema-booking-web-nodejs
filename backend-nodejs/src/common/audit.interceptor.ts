@@ -1,0 +1,61 @@
+import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
+import type { Request } from 'express';
+import { tap } from 'rxjs/operators';
+import { ResponseEntity } from './response-entity';
+import { messageOf } from './errors';
+import { securityLog } from './security-log';
+
+const ADMIN_PREFIX = '/api/admin/';
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * OWASP A09-3: audit trail of every write (POST/PUT/PATCH/DELETE) under /api/admin/** - who, what route,
+ * which target id, which fields (sensitive / personal values redacted by securityLog), result status.
+ * OWASP A09-4: controllers turn errors into ResponseEntity 5xx without logging; those are logged here too.
+ *
+ * Registered AFTER ResponseEntityInterceptor (app.module.ts) so it is the inner one and sees the ResponseEntity.
+ * Thrown errors are answered by SpringErrorFilter (which logs 5xx ones itself).
+ */
+@Injectable()
+export class AuditInterceptor implements NestInterceptor {
+  intercept(context: ExecutionContext, next: CallHandler) {
+    if (context.getType() !== 'http') return next.handle();
+    const req = context.switchToHttp().getRequest<Request>();
+    const audited = !READ_METHODS.has(req.method) && req.path.startsWith(ADMIN_PREFIX);
+
+    return next.handle().pipe(
+      tap({
+        next: (value) => {
+          const status = value instanceof ResponseEntity ? value.statusCode : 200;
+          if (audited) this.audit(req, status < 400 ? 'success' : 'failure', { status });
+          if (status >= 500) {
+            securityLog('HTTP_SERVER_ERROR', { outcome: 'error', status, message: errorMessageOf(value) });
+          }
+        },
+        error: (e: unknown) => {
+          if (audited) this.audit(req, 'error', { error: messageOf(e) });
+        },
+      }),
+    );
+  }
+
+  private audit(req: Request, outcome: 'success' | 'failure' | 'error', extra: Record<string, unknown>) {
+    const params = (req.params ?? {}) as Record<string, string>;
+    const body = req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) ? req.body : undefined;
+    securityLog('ADMIN_ACTION', {
+      outcome,
+      action: `${req.method} ${(req.route as { path?: string } | undefined)?.path ?? req.path}`,
+      resource: req.path.slice(ADMIN_PREFIX.length).split('/')[0],
+      targetId: params.id ?? Object.values(params)[0] ?? null,
+      changes: body,
+      ...extra,
+    });
+  }
+}
+
+function errorMessageOf(value: unknown): unknown {
+  const body = value instanceof ResponseEntity ? value.body : value;
+  if (typeof body === 'string') return body;
+  if (body && typeof body === 'object' && 'message' in body) return (body as { message: unknown }).message;
+  return null;
+}

@@ -31,8 +31,16 @@ export class User {
   @Column({ type: 'text', name: 'avatar', nullable: true })
   avatar: string | null;
 
-  @Column({ type: 'text', name: 'refresh_token', nullable: true })
-  refreshToken: string | null;
+  /**
+   * OWASP A04-2 (deviates from Java's plaintext refresh_token): SHA-256 hex of the current refresh token only
+   * (migrations/003-refresh-token-hash.sql). null = no active session.
+   */
+  @Column({ type: 'varchar', name: 'refresh_token_hash', length: 64, nullable: true })
+  refreshTokenHash: string | null;
+
+  /** OWASP A07-5/A07-7: `ver` claim every valid token must carry; incremented to revoke all tokens of the user. */
+  @Column({ type: 'integer', name: 'token_version', default: 0 })
+  tokenVersion: number = 0;
 
   @Column({ type: 'varchar', name: 'role', nullable: true })
   role: Role | null;
@@ -66,7 +74,7 @@ export class User {
     return [{ authority: this.role }];
   }
 
-  /** Same JSON Jackson produces for the Java User entity (implements UserDetails). */
+  /** Same JSON Jackson produces for the Java User entity (implements UserDetails); refreshToken is always null now. */
   toJSON() {
     return {
       ...jsonOf(this, ['id', 'username', 'password', 'email', 'phoneNumber', 'refreshToken', 'role']),

@@ -121,10 +121,7 @@ const ShowtimeBookingPage = () => {
             state: {
                 showtime: showtime,
                 selectedSeats: selectedSeats,
-                totalPrice: totalPrice,
-                priceStandard: priceMap.STANDARD,
-                priceVip: priceMap.VIP,
-                priceSweetbox: priceMap.SWEETBOX
+                totalPrice: totalPrice
             }
         });
     };

@@ -4,6 +4,7 @@ import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { SecurityMiddleware } from './auth/security.middleware';
+import { AuditInterceptor } from './common/audit.interceptor';
 import { SpringErrorFilter } from './common/errors';
 import { ResponseEntityInterceptor } from './common/response-entity';
 import { appConfig } from './config';
@@ -28,6 +29,8 @@ import { SchedulingModule } from './modules/scheduling/scheduling.module';
         // The schema is owned by the Java backend (spring.jpa.hibernate.ddl-auto=update): never alter it from here.
         synchronize: false,
         logging: appConfig.db.logging,
+        // OWASP A10-3: safety net, no statement / lock wait / idle transaction can hold a request (and locks) forever
+        extra: { statement_timeout: 10_000, lock_timeout: 5_000, idle_in_transaction_session_timeout: 15_000 },
       }),
     }),
     ScheduleModule.forRoot(), // @EnableScheduling
@@ -39,6 +42,8 @@ import { SchedulingModule } from './modules/scheduling/scheduling.module';
   providers: [
     { provide: APP_FILTER, useClass: SpringErrorFilter },
     { provide: APP_INTERCEPTOR, useClass: ResponseEntityInterceptor },
+    // OWASP A09-3/A09-4: must come after ResponseEntityInterceptor (inner, sees the ResponseEntity)
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })
 export class AppModule implements NestModule {

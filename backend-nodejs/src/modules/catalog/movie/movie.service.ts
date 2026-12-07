@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Raw, Repository } from 'typeorm';
 import { CloudinaryService } from '../../../common/cloudinary.service';
@@ -23,6 +23,8 @@ const FOLDER = 'moviePosters';
 /** Port of services/admin/MovieService.java */
 @Injectable()
 export class MovieService {
+  private readonly logger = new Logger('MovieService');
+
   constructor(
     @InjectRepository(Movie) private readonly movieRepository: Repository<Movie>,
     private readonly cloudinary: CloudinaryService,
@@ -128,7 +130,7 @@ export class MovieService {
 
         if (publicId != null) {
           await cloudinaryCall(() => this.cloudinary.destroy(publicId));
-          console.log('Deleted old image: ' + publicId);
+          this.logger.log(`Deleted old image: ${publicId}`);
         }
 
         const uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
@@ -153,7 +155,7 @@ export class MovieService {
 
       if (publicId != null) {
         const result = await cloudinaryCall(() => this.cloudinary.destroy(publicId));
-        console.log('Cloudinary deletion result: ' + (result?.result ?? null));
+        this.logger.log(`Cloudinary deletion result: ${result?.result ?? null}`);
       }
     } catch (e) {
       if (!isRuntimeException(e)) throw new Error('Error when deleting photos on Cloudinary: ' + messageOf(e));

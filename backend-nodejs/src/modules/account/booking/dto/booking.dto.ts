@@ -1,45 +1,6 @@
 import type { Seat } from '../../../../entities/seat.entity';
 import type { Showtime } from '../../../../entities/showtime.entity';
 import type { TicketStatus } from '../../../../entities/enums';
-import { jBigDecimal, jUuid, jUuidList } from '../../common/jackson';
-
-/** dto/ticket/BookingRequest.java */
-export interface BookingRequest {
-  showtimeId: string | null;
-  seatIds: (string | null)[] | null;
-  userId: string | null;
-  priceStandard: number | null;
-  priceVip: number | null;
-  priceSweetbox: number | null;
-}
-
-export function bindBookingRequest(body: Record<string, unknown>): BookingRequest {
-  const r: BookingRequest = {
-    showtimeId: null,
-    seatIds: null,
-    userId: null,
-    priceStandard: null,
-    priceVip: null,
-    priceSweetbox: null,
-  };
-  for (const [k, v] of Object.entries(body)) {
-    switch (k) {
-      case 'showtimeId':
-      case 'userId':
-        r[k] = jUuid(v);
-        break;
-      case 'seatIds':
-        r.seatIds = jUuidList(v);
-        break;
-      case 'priceStandard':
-      case 'priceVip':
-      case 'priceSweetbox':
-        r[k] = jBigDecimal(v);
-        break;
-    }
-  }
-  return r;
-}
 
 /** dto/ticket/SeatWithStatusResponse.java - `boolean isReserved` + isReserved() -> JSON "reserved" */
 export interface SeatWithStatusResponse {

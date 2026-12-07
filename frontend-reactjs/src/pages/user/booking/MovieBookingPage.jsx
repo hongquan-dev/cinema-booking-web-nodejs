@@ -152,10 +152,7 @@ const MovieBookingPage = () => {
             state: {
                 showtime: response.data,
                 selectedSeats: selectedSeats,
-                totalPrice: totalPrice,
-                priceStandard: priceMap.STANDARD,
-                priceVip: priceMap.VIP,
-                priceSweetbox: priceMap.SWEETBOX
+                totalPrice: totalPrice
             }
         });
     };

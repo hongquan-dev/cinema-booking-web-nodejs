@@ -6,15 +6,25 @@ import { CloudinaryService } from '../../../common/cloudinary.service';
 import { messageOf } from '../../../common/errors';
 import { MailService } from '../../../common/mail.service';
 import { Page, PageRequest } from '../../../common/page';
+import { securityLog } from '../../../common/security-log';
+import { checkPasswordPolicy } from '../../../common/validation';
 import { appConfig } from '../../../config';
 import { User } from '../../../entities/user.entity';
 import { VerificationToken } from '../../../entities/verification-token.entity';
 import { bcryptEncode, bcryptMatches, JavaIllegalArgumentException, javaTrim } from '../common/java-compat';
 import { HIBERNATE_SQL, offsetOf, springPage, translateSqlError } from '../common/spring-data';
-import type { UserBody } from '../common/user-body';
+import type { AdminUpdateUserDto, UpdateProfileDto } from './dto/update-profile.dto';
 import { mapToUserResponse, UserResponse } from './dto/user-response';
 
 /** Uploaded part (multer file) - MultipartFile */
+/** OWASP A10-5: avatar content must really be JPEG, PNG or WebP (magic bytes, the client MIME type is not trusted). */
+export function isAvatarImage(buf: Buffer | null | undefined): boolean {
+  if (!buf || buf.length < 12) return false;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true; // JPEG
+  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return true; // PNG
+  return buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP'; // WebP
+}
+
 export interface UploadedPart {
   buffer: Buffer;
   size: number;
@@ -56,16 +66,27 @@ export class UserService {
     const user = await this.userRepository.findOne({ where: { username } });
     if (!user) throw new Error('User not found');
 
-    if (!bcryptMatches(request.oldPassword, user.password)) {
-      throw new Error('Old password is incorrect');
+    try {
+      checkPasswordPolicy(request.newPassword, user, 'newPassword'); // OWASP A07-3
+      if (!bcryptMatches(request.oldPassword, user.password)) {
+        throw new Error('Old password is incorrect');
+      }
+    } catch (e) {
+      // OWASP A09-1: reason only, never the passwords
+      securityLog('USER_PASSWORD_CHANGE_FAILED', { outcome: 'failure', targetUserId: user.id, reason: messageOf(e) });
+      throw e;
     }
 
     user.password = bcryptEncode(request.newPassword);
+    // OWASP A07-5 (deviates from Java): revoke every session, refresh token and still-valid access tokens alike
+    user.refreshTokenHash = null;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
     try {
       await this.userRepository.save(user);
     } catch (e) {
       throw translateSqlError(e, HIBERNATE_SQL.updateUser);
     }
+    securityLog('USER_PASSWORD_CHANGED', { outcome: 'success', targetUserId: user.id, sessionsRevoked: true });
   }
 
   async getUserProfile(id: string): Promise<UserResponse> {
@@ -74,7 +95,12 @@ export class UserService {
     return mapToUserResponse(user);
   }
 
-  async updateProfile(id: string, updateData: UserBody): Promise<UserResponse> {
+  /** allowRoleChange: only the admin-only PUT /api/admin/users/{id} may change `role` (OWASP A01-4). */
+  async updateProfile(
+    id: string,
+    updateData: UpdateProfileDto | AdminUpdateUserDto,
+    allowRoleChange = false,
+  ): Promise<UserResponse> {
     const user = await this.userRepository.findOne({ where: { id } });
     if (!user) throw new Error('User not found');
 
@@ -95,43 +121,52 @@ export class UserService {
 
     if (updateData.fullName != null) user.fullName = updateData.fullName;
     if (updateData.address != null) user.address = updateData.address;
-    // JAVA-PARITY: any authenticated user can change any user's role through this endpoint.
-    if (updateData.role != null) user.role = updateData.role;
+    const previousRole = user.role;
+    if (allowRoleChange && 'role' in updateData && updateData.role != null) user.role = updateData.role;
 
     let savedUser: User;
     try {
       savedUser = await this.userRepository.save(user);
     } catch (e) {
       throw translateSqlError(e, HIBERNATE_SQL.updateUser);
+    }
+    if (savedUser.role !== previousRole) {
+      securityLog('USER_ROLE_CHANGED', { outcome: 'success', targetUserId: savedUser.id, from: previousRole, to: savedUser.role });
     }
     return mapToUserResponse(savedUser);
   }
 
-  /** @Transactional(rollbackFor = Exception.class) - a single write at the end, nothing to roll back. */
+  /**
+   * OWASP A10-5 (deviates from Java, which destroyed the old image FIRST): upload the new image -> save the user
+   * -> only then remove the old image. A failed save removes the new upload; a failed cleanup only leaves garbage.
+   * Business errors (unknown user, empty/too large/not an image) are JavaIllegalArgumentException (400).
+   */
   async updateAvatar(id: string, file: UploadedPart | null): Promise<UserResponse> {
     const user = await this.userRepository.findOne({ where: { id } });
-    if (!user) throw new Error('User not found');
+    if (!user) throw new JavaIllegalArgumentException('User not found');
 
     if (file == null || file.size === 0) {
-      throw new Error('File is empty');
+      throw new JavaIllegalArgumentException('File is empty');
     }
+    if (file.size > appConfig.maxFileSizeBytes) throw new JavaIllegalArgumentException('File is too large');
+    if (!isAvatarImage(file.buffer)) throw new JavaIllegalArgumentException('Only JPEG, PNG or WebP images are allowed');
 
-    if (user.avatar != null) {
-      const publicId = this.extractPublicIdFromUrl(user.avatar);
-      if (publicId != null) {
-        await this.cloudinary.destroy(publicId, {});
-      }
-    }
+    const oldPublicId = user.avatar != null ? this.extractPublicIdFromUrl(user.avatar) : null;
 
-    const uploadResult = await this.cloudinary.upload(file.buffer, { folder: 'userAvatars' });
-    const imageUrl = (uploadResult as any).secure_url ?? null;
-
-    user.avatar = imageUrl;
+    const uploadResult = await this.cloudinary.upload(file.buffer, { folder: 'userAvatars' }); // 1. new image
+    user.avatar = (uploadResult as any).secure_url ?? null;
     let savedUser: User;
     try {
-      savedUser = await this.userRepository.save(user);
+      savedUser = await this.userRepository.save(user); // 2. save
     } catch (e) {
+      await this.cloudinary.destroy(uploadResult.public_id, {}).catch(() => undefined); // undo 1.
       throw translateSqlError(e, HIBERNATE_SQL.updateUser);
+    }
+    if (oldPublicId != null && oldPublicId !== uploadResult.public_id) {
+      // 3. clean up the old image; failure is logged, the request still succeeds
+      await this.cloudinary.destroy(oldPublicId, {}).catch((e) =>
+        securityLog('EXTERNAL_SERVICE_ERROR', { outcome: 'error', service: 'cloudinary', action: 'destroy', publicId: oldPublicId, error: messageOf(e) }),
+      );
     }
     return mapToUserResponse(savedUser);
   }

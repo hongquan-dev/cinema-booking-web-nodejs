@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { BeforeInsert, BeforeUpdate, Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { BeforeInsert, BeforeUpdate, Column, Entity, Exclusion, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import { DecimalColumn, LocalDateTimeColumn } from '../common/db-columns';
 import { nowLocalDateTime } from '../common/local-date-time';
 import type { TicketStatus } from './enums';
@@ -8,7 +8,17 @@ import { Seat } from './seat.entity';
 import { Showtime } from './showtime.entity';
 import { User } from './user.entity';
 
+/**
+ * DB constraints (OWASP A06-5/A06-8), created by migrations/001-ticket-constraints.sql (synchronize=false,
+ * so these decorators only document the schema):
+ * - one active (PENDING/BOOKED) ticket per seat and showtime;
+ * - a seat appears once per order; an order code belongs to a single user and a single showtime.
+ */
 @Entity({ name: 'tickets' })
+@Index('ux_ticket_active_seat', ['showtime', 'seat'], { unique: true, where: `"status" IN ('PENDING', 'BOOKED')` })
+@Index('ux_ticket_order_seat', ['orderCode', 'seat'], { unique: true })
+@Exclusion('ex_ticket_order_code_user', 'USING gist ("order_code" WITH =, "user_id" WITH <>)')
+@Exclusion('ex_ticket_order_code_showtime', 'USING gist ("order_code" WITH =, "showtime_id" WITH <>)')
 export class Ticket {
   @PrimaryColumn('uuid')
   id: string;

@@ -42,9 +42,8 @@ const Login = () => {
         try {
             const response = await authApi.login(username, password, rememberMe);
 
-            // Save tokens to localStorage
+            // Save the access token; the refresh token is an HttpOnly cookie set by the backend (OWASP A04-1)
             localStorage.setItem('accessToken', response.accessToken);
-            localStorage.setItem('refreshToken', response.refreshToken);
             localStorage.setItem('role', response.role);
             localStorage.setItem('userId', response.data.id);
             localStorage.setItem('username', response.data.username);
@@ -64,7 +63,10 @@ const Login = () => {
                 }
             }
         } catch (error) {
-            notify('Đăng nhập thất bại', 'Tên đăng nhập hoặc mật khẩu không chính xác', 'info');
+            // 429: rate limit or temporary account lockout (OWASP A07-1)
+            notify('Đăng nhập thất bại', error.response?.status === 429
+                ? 'Bạn đã đăng nhập sai quá nhiều lần, vui lòng thử lại sau ít phút'
+                : 'Tên đăng nhập hoặc mật khẩu không chính xác', 'info');
         }
     };
 

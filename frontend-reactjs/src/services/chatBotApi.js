@@ -1,17 +1,17 @@
 import axiosClient from "../api/axiosClient";
 
 const chatBotApi = {
-    askChatbot: (userId, message) => {
+    // The user comes from the JWT (OWASP A01-9), never from the client
+    askChatbot: (message) => {
         const url = "/api/chatbot/ask";
         const data = {
-            userId: userId,
             message: message
         };
         return axiosClient.post(url, data);
     },
 
-    getChatHistory: (userId, limit = 20) => {
-        const url = `/api/chatbot/history/${userId}`;
+    getChatHistory: (limit = 20) => {
+        const url = `/api/chatbot/history`;
         const params = {
             limit: limit
         };

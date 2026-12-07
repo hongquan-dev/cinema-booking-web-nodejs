@@ -1,0 +1,79 @@
+# OWASP A03 (supply chain): cài đặt tái lập từ lockfile, chặn script cài đặt, audit phụ thuộc,
+# typecheck/test/build và sinh SBOM. Action được ghim theo commit SHA (Dependabot sẽ cập nhật).
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 2 * * 1" # quét lại hằng tuần để bắt CVE mới
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-nodejs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend-nodejs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Install (lockfile, no install scripts)
+        run: npm ci --ignore-scripts
+      - name: Audit dependencies (high/critical fail)
+        run: npm audit --audit-level=high
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: SBOM (CycloneDX)
+        run: npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-file sbom.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-backend-nodejs
+          path: backend-nodejs/sbom.cdx.json
+
+  frontend-reactjs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend-reactjs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: frontend-reactjs/package.json # dùng phiên bản trong "packageManager"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # pnpm chỉ chạy build script cho gói trong allowBuilds (pnpm-workspace.yaml).
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Audit dependencies (high/critical fail)
+        run: pnpm audit --audit-level high
+      - name: Build
+        run: pnpm run build
+      - name: SBOM (CycloneDX)
+        run: pnpm sbom --sbom-format cyclonedx --prod --out sbom.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-frontend-reactjs
+          path: frontend-reactjs/sbom.cdx.json

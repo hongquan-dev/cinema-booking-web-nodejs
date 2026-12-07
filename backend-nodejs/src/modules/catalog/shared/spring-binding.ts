@@ -55,9 +55,12 @@ export function optionalFilePart(files: Express.Multer.File[] | undefined, name:
   return (files ?? []).find((f) => f.fieldname === name) ?? null;
 }
 
-/** spring.servlet.multipart.max-file-size / max-request-size = 5MB */
+/**
+ * spring.servlet.multipart.max-file-size / max-request-size = 5MB.
+ * OWASP A02-6: at most the JSON part + the image ("movie"/"post" + "file") and a few text fields.
+ */
 export const MULTIPART_LIMITS = {
-  limits: { fileSize: 5 * 1024 * 1024, fieldSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024, fieldSize: 5 * 1024 * 1024, files: 2, fields: 10 },
 };
 
 /** Spring Data's escaping for derived `...Containing` LIKE parameters (escape character '\'). */

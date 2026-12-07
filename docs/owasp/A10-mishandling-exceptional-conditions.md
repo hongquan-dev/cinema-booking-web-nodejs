@@ -291,6 +291,29 @@ const msg = MESSAGES[error.response?.data?.code] ?? 'Đã có lỗi xảy ra, vu
 `PaymentPage`: chuyển toàn bộ `useState` lên **trước** lệnh `return` sớm, hoặc tách phần "không có dữ liệu"
 thành component riêng.
 
+### Đã triển khai trong backend-nodejs / frontend-reactjs (A10-1 … A10-15)
+
+| Mục | Cách sửa | Tệp |
+|---|---|---|
+| A10-1 | `SpringErrorFilter` (giữ tên) dùng `toErrorResponse`/`sendErrorResponse`: `HttpException`/`SpringHttpError` giữ mã, JSON hỏng → 400 (body-parser 4xx khác giữ mã, vd. 413), route không có → 404 (đã đăng nhập; chưa đăng nhập vẫn 401), lỗi khác → 500 `{status,error,message,requestId}` với thông điệp chung. 401 rỗng chỉ do lớp bảo mật (thiếu/sai token). Đường dẫn có `/` cuối → 404 | `common/errors.ts`, `main.ts`, `auth/security.middleware.ts` |
+| A10-2 | Chatbot: lịch sử lỗi/timeout → 503 "Trợ lý ảo tạm thời không khả dụng"; `reply: null` → 503 | `chatbot.service.ts`, `chatbot.controller.ts` |
+| A10-3 | Vòng lặp mã đơn đã giới hạn (A06-8); thêm `statement_timeout` 10s, `lock_timeout` 5s, `idle_in_transaction_session_timeout` 15s | `app.module.ts` |
+| A10-4 | `EXTERNAL_TIMEOUT_MS` (mặc định 10000): `fetch` sang AI dùng `AbortSignal.timeout`, Cloudinary dùng `timeout` của SDK + `withTimeout`; SMTP đã có timeout 5s; VNPay không có lời gọi ra ngoài | `common/timeout.ts`, `cloudinary.service.ts`, `chatbot.service.ts`, `config.ts` |
+| A10-5 | Avatar: kiểm tra kích thước + magic bytes (JPEG/PNG/WebP) → upload mới → lưu → mới xóa ảnh cũ; lưu lỗi thì xóa ảnh mới; xóa ảnh cũ lỗi chỉ ghi `EXTERNAL_SERVICE_ERROR` | `user.service.ts` |
+| A10-6 | Xác thực email: lưu user + xóa token trong một transaction | `user.controller.ts` |
+| A10-7 | Chỉ kiểm tra trùng SĐT khi có giá trị (SĐT cũng đã bắt buộc ở DTO) | `auth.service.ts` |
+| A10-8 | Đã sửa ở bước giá phía server: ghế không hợp lệ → 400 | `payment.service.ts` |
+| A10-9 | `hmacSHA512` ném lỗi khi thiếu khóa/dữ liệu thay vì trả `""` | `vnpay.config.ts` |
+| A10-10 | `bootstrap().catch` + `process.exit(1)`; `unhandledRejection` → log, `uncaughtException` → log + thoát; `enableShutdownHooks()` | `main.ts` |
+| A10-11 | Phản hồi 5xx của controller: `message` thay bằng thông điệp chung (`safeServerErrorBody`, chi tiết vẫn được `AuditInterceptor` ghi `HTTP_SERVER_ERROR`); đăng ký/refresh/logout/avatar/tạo thanh toán: lỗi DB → ném ra filter (500 chung) | `response-entity.ts`, `auth.*`, `payment.controller.ts`, `*user*.controller.ts` |
+| A10-12 | `ErrorBoundary` bọc `App` | `components/common/ErrorBoundary.jsx`, `main.jsx` |
+| A10-13 | Interceptor: không có `config` → reject; chỉ 401 thật mới refresh (một lần refresh dùng chung) và gửi lại đúng một lần; không bao giờ refresh cho `/api/auth/*`; refresh lỗi mạng/5xx không xóa phiên | `api/axiosClient.js` |
+| A10-14 | `getErrorMessage`: chỉ hiển thị thông điệp của 4xx ngắn, không giống chi tiết nội bộ; 5xx/mạng → thông điệp cố định | `utils/errorMessage.js`, `PostInformation.jsx`, `UserTicketsPage.jsx` |
+| A10-15 | `useState` chuyển lên trước `return` sớm | `PaymentPage.jsx` |
+
+Khác Spring Boot (hợp đồng API): lỗi trước/ngoài controller không còn là 401 rỗng mà là 400/404/413/415/500/503
+kèm JSON `{status,error,message,requestId}`; phản hồi 5xx không còn chứa thông điệp nội bộ.
+
 ## 6. Cách kiểm chứng sau khi sửa
 
 | Kiểm tra | Trước | Kỳ vọng sau |

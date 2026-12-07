@@ -9,7 +9,7 @@ import useConfirm from '../../../hooks/useConfirm';
 import { BarChartComponent } from '../../../components/admin/common/DashboardCharts';
 import RevenueTable from '../../../components/admin/table/RevenueTable';
 import dashboardApi from '../../../services/dashboardApi';
-import * as XLSX from 'xlsx';
+import { exportToCsv } from '../../../utils/exportCsv';
 
 export default function MovieRevenueDetails() {
     const breadcrumbPaths = ["Tổng quan", "Doanh thu theo phim"];
@@ -62,11 +62,7 @@ export default function MovieRevenueDetails() {
                 "Doanh thu": item.totalRevenue
             }));
 
-            const worksheet = XLSX.utils.json_to_sheet(dataToExport);
-            const workbook = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(workbook, worksheet, "Doanh thu phim");
-
-            XLSX.writeFile(workbook, "Bao_Cao_Doanh_Thu_Phim.xlsx");
+            exportToCsv(dataToExport, "Bao_Cao_Doanh_Thu_Phim.csv");
         } catch (error) {
             console.error("Error exporting data:", error);
             notify("Lỗi", "Có lỗi xảy ra khi xuất báo cáo", "error");

@@ -1,0 +1,25 @@
+# OWASP A03 (supply chain): tự động đề xuất bản vá phụ thuộc và action.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /backend-nodejs
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm # Dependabot dùng chung hệ "npm" cho pnpm-lock.yaml
+    directory: /frontend-reactjs
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

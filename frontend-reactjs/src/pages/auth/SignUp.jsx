@@ -3,6 +3,7 @@ import { X, Eye, EyeOff } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useNotification from '../../hooks/useNotification.jsx';
 import authApi from '../../services/authApi';
+import { validatePassword } from '../../utils/passwordPolicy';
 import bgAuth from '../../assets/background_auth.jpg';
 
 const SignUp = () => {
@@ -27,27 +28,24 @@ const SignUp = () => {
         e.preventDefault();
         const { username, email, phoneNumber, password, confirmPassword } = formData;
 
+        if (!/^[A-Za-z0-9_.]{4,30}$/.test(username)) {
+            notify('Lỗi đăng ký', 'Tên đăng nhập gồm 4-30 ký tự: chữ cái, số, "_" hoặc "."');
+            return;
+        }
+
         if (!email.endsWith('@gmail.com')) {
             notify('Lỗi đăng ký', 'Email phải có đuôi @gmail.com');
             return;
         }
-        const phoneRegex = /^\d{1,10}$/;
+        const phoneRegex = /^0\d{9}$/;
         if (!phoneRegex.test(phoneNumber)) {
-            notify('Lỗi đăng ký', 'Số điện thoại phải là số và tối đa 10 số');
+            notify('Lỗi đăng ký', 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0');
             return;
         }
-        if (password.length < 8) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải có ít nhất 8 ký tự');
-            return;
-        }
-        if (!/^[A-Z]/.test(password)) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải bắt đầu bằng chữ cái viết hoa');
-            return;
-        }
-        const hasNumber = /\d/.test(password);
-        const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(password);
-        if (!hasNumber || !hasSpecial) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải chứa ít nhất 1 số và 1 ký tự đặc biệt');
+        // OWASP A07-3: same policy as the server (length, not composition)
+        const passwordError = validatePassword(password, { username, email });
+        if (passwordError) {
+            notify('Lỗi đăng ký', passwordError, 'error');
             return;
         }
         if (password !== confirmPassword) {
@@ -70,7 +68,10 @@ const SignUp = () => {
             }
         }
         catch (error) {
-            notify('Đăng ký thất bại', 'Đã có lỗi xảy ra. Vui lòng thử lại.', 'error');
+            const status = error.response?.status;
+            notify('Đăng ký thất bại', status === 429 ? 'Bạn đã thử quá nhiều lần, vui lòng thử lại sau'
+                : status === 400 ? 'Không thể đăng ký với thông tin này. Vui lòng kiểm tra lại.'
+                : 'Đã có lỗi xảy ra. Vui lòng thử lại.', 'error');
         }
     };
 

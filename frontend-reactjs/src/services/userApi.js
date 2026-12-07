@@ -23,12 +23,35 @@ const userApi = {
         });
     },
 
-    changePassword: (id, passwordData) => {
-        return axiosClient.post(`/api/users/change-password/${id}`, passwordData);
+    // "Của tôi": người dùng luôn lấy từ token, không truyền id
+    getMyProfile: () => {
+        return axiosClient.get("/api/users/me");
     },
 
-    requestVerification: (id) => {
-        return axiosClient.post(`/api/users/${id}/send-verification`);
+    updateMyProfile: (userData) => {
+        return axiosClient.put("/api/users/me", userData);
+    },
+
+    updateMyAvatar: (imageFile) => {
+        const formData = new FormData();
+
+        if (imageFile) {
+            formData.append("file", imageFile);
+        }
+
+        return axiosClient.put("/api/users/me/avatar", formData, {
+            headers: {
+                "Content-Type": "multipart/form-data",
+            },
+        });
+    },
+
+    changeMyPassword: (passwordData) => {
+        return axiosClient.post("/api/users/me/change-password", passwordData);
+    },
+
+    requestMyVerification: () => {
+        return axiosClient.post("/api/users/me/send-verification");
     },
 
     verifyUser: (token) => {

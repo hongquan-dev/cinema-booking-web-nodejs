@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -10,6 +10,7 @@ import { nowLocalDateTime, plusMinutes } from '../../../common/local-date-time';
  */
 @Injectable()
 export class TicketCleanupService implements OnApplicationBootstrap {
+  private readonly logger = new Logger('TicketCleanupService');
   private running = false;
 
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
@@ -31,7 +32,7 @@ export class TicketCleanupService implements OnApplicationBootstrap {
       await this.expire();
     } catch (e) {
       // Spring's TaskUtils.LOG_AND_SUPPRESS_ERROR_HANDLER: log and keep the schedule alive
-      console.error('Unexpected error occurred in scheduled task', e);
+      this.logger.error('Unexpected error occurred in scheduled task', (e as Error)?.stack ?? String(e));
     } finally {
       this.running = false;
     }
@@ -48,7 +49,7 @@ export class TicketCleanupService implements OnApplicationBootstrap {
     )) as [unknown, number];
 
     if (updatedCount > 0) {
-      console.log('[Scheduler] Successfully expired ' + updatedCount + ' unpaid pending tickets.');
+      this.logger.log(`Successfully expired ${updatedCount} unpaid pending tickets.`);
     }
   }
 }

@@ -21,6 +21,23 @@ export const appConfig = {
   get jwtSecret() { return env('JWT_SECRET'); },
   /** spring.servlet.multipart.max-file-size */
   get maxFileSizeBytes() { return Number(env('MAX_FILE_SIZE_MB', '5')) * 1024 * 1024; },
+  /** OWASP A02-4: comma-separated exact frontend origins (unset = http://localhost:5173, see http-security.ts) */
+  get corsOrigins() { return env('CORS_ORIGINS', ''); },
+  /** OWASP A04-1: Secure flag of the refresh-token cookie (unset = true only when NODE_ENV=production) */
+  get refreshCookieSecure() {
+    const v = env('REFRESH_COOKIE_SECURE', '');
+    return v === '' ? process.env.NODE_ENV === 'production' : v === 'true';
+  },
+  /** OWASP A04-1: SameSite of the refresh-token cookie, strict (default) or lax (see auth/refresh-token.ts) */
+  get refreshCookieSameSite() { return env('REFRESH_COOKIE_SAMESITE', ''); },
+  /** OWASP A02-5: max JSON / urlencoded body size (unset = 100kb) */
+  get bodyLimit() { return env('BODY_LIMIT', ''); },
+  /** Express "trust proxy" (OWASP A07-1 rate limit by client IP): unset = ignore X-Forwarded-For */
+  get trustProxy() { return env('TRUST_PROXY', ''); },
+  /** OWASP A09-5: application log format, json (default) or text */
+  get logFormat() { return env('LOG_FORMAT', 'json'); },
+  /** OWASP A10-4: timeout (ms) of every call to an external service (AI chatbot, Cloudinary) */
+  get externalTimeoutMs() { return Number(env('EXTERNAL_TIMEOUT_MS', '10000')) || 10000; },
 
   db: {
     get host() { return env('DB_HOST', 'localhost'); },

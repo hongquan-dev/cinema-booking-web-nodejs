@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { X, Eye, EyeOff, Loader2 } from 'lucide-react';
 import userApi from '../../../services/userApi';
 import useNotification from '../../../hooks/useNotification';
+import { validatePassword } from '../../../utils/passwordPolicy';
 
 const ChangePasswordModal = ({ isOpen, onClose, userId }) => {
     const [showOldPassword, setShowOldPassword] = useState(false);
@@ -33,36 +34,34 @@ const ChangePasswordModal = ({ isOpen, onClose, userId }) => {
             return;
         }
 
-        if (passwordData.newPassword.length < 8) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải có ít nhất 8 ký tự');
-            return;
-        }
-        if (!/^[A-Z]/.test(passwordData.newPassword)) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải bắt đầu bằng chữ cái viết hoa');
-            return;
-        }
-        const hasNumber = /\d/.test(passwordData.newPassword);
-        const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(passwordData.newPassword);
-        if (!hasNumber || !hasSpecial) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải chứa ít nhất 1 số và 1 ký tự đặc biệt');
+        // OWASP A07-3: same policy as the server (length, not composition)
+        const passwordError = validatePassword(passwordData.newPassword);
+        if (passwordError) {
+            notify("Lỗi", passwordError, 'error');
             return;
         }
 
         try {
             setLoading(true);
-            await userApi.changePassword(userId, {
+            await userApi.changeMyPassword({
                 oldPassword: passwordData.oldPassword,
                 newPassword: passwordData.newPassword
             });
 
             await notify("Thành công", "Thay đổi mật khẩu thành công", "success");
             onClose();
+            // OWASP A07-5: the backend revoked every session (refresh cookie + access tokens): log in again
+            localStorage.clear();
+            window.location.assign('/login');
         } catch (error) {
             const errorMessage = error.response?.data?.message || "Mật khẩu cũ không chính xác hoặc đã có lỗi xảy ra";
             if (errorMessage === "Old password is incorrect") {
                 notify("Thất bại", "Mật khẩu cũ không chính xác", "error");
             } else {
-                notify("Thất bại", "Lỗi khi thay đổi mật khẩu", "error");
+                const status = error.response?.status;
+                notify("Thất bại", status === 429 ? "Bạn đã thử quá nhiều lần, vui lòng thử lại sau"
+                    : status === 400 && error.response?.data?.message ? error.response.data.message
+                    : "Lỗi khi thay đổi mật khẩu", "error");
             }
         } finally {
             setLoading(false);

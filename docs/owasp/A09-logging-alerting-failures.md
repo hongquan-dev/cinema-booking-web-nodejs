@@ -207,13 +207,57 @@ export default defineConfig({
 Thêm công cụ ghi nhận lỗi phía client (Sentry hoặc tương đương). Nhớ cấu hình `beforeSend` để xóa token/thông
 tin cá nhân trước khi gửi đi.
 
+### Đã triển khai trong backend-nodejs (A09-1 … A09-7)
+
+Phương án đơn giản, không thêm thư viện: mọi sự kiện bảo mật là **một dòng JSON trên stdout**; việc gom log
+(Loki/ELK/CloudWatch…) và chuyển tiếp dòng `"level":"ALERT"` tới kênh quản trị do hạ tầng đảm nhận.
+
+| Mục | Cách sửa | Tệp |
+|---|---|---|
+| A09-1 | Sự kiện xác thực/tài khoản: login ok/fail/bị khóa, khóa TK, logout, refresh thất bại, token sai (401), thiếu token (401), 403, 429, đăng ký, đổi MK, đổi role | `auth.service.ts`, `auth.controller.ts`, `user.service.ts`, `security.middleware.ts`, `rate-limit.ts` |
+| A09-2 | Sự kiện tiền: tạo đơn, IPN thành công/thất bại/sai chữ ký/sai merchant/sai số tiền/không thấy đơn/trùng/lỗi, cần hoàn tiền, hủy đơn; ghi `orderCode`, `transactionNo` (đối soát), không ghi `vnp_SecureHash` | `payment.service.ts`, `booking.service.ts` |
+| A09-3 | `AuditInterceptor` toàn cục: mọi POST/PUT/PATCH/DELETE dưới `/api/admin/**` → `ADMIN_ACTION` (ai, route, resource, targetId, các trường gửi lên đã che, status, kết quả). Bảng `audit_logs` chỉ-thêm (tùy chọn): `migrations/002-audit-logs.sql` | `common/audit.interceptor.ts` |
+| A09-4 | Phản hồi 5xx do controller tự bắt → `HTTP_SERVER_ERROR`; lỗi không bắt trong `SpringErrorFilter` → `HTTP_SERVER_ERROR` kèm stack rút gọn | `audit.interceptor.ts`, `errors.ts` |
+| A09-5 | Log ứng dụng của Nest dạng JSON (`ConsoleLogger({ json: true })`, `LOG_FORMAT=text` để đọc khi dev); bỏ `console.*`; mỗi request có `X-Request-Id`, mỗi dòng sự kiện có `userId`, `ip`, `requestId` | `main.ts`, `common/security-log.ts` |
+| A09-6 | Chỉ ghi `req.path` (không query string); khóa nhạy cảm (`password`, `token`, `secret`, `signature`, `hash`, `cookie`…) → `[REDACTED]`, dữ liệu cá nhân (`email`, `phone`, `address`, `fullName`…) → `[PII]`; CR/LF/ký tự điều khiển được escape (chống log injection) | `common/security-log.ts` |
+| A09-7 | Luật cảnh báo trong tiến trình (cửa sổ trượt, bộ nhớ, theo từng instance) → thêm dòng `level: "ALERT"`, `event: "SECURITY_ALERT"`, tối đa một cảnh báo mỗi luật+khóa mỗi cửa sổ | `common/security-alerts.ts` |
+
+Định dạng: `{"at","level":"INFO|WARN|ERROR|ALERT","event","outcome":"success|failure|error","userId","ip","requestId","method","path",…đối tượng}`.
+
+Danh mục sự kiện: `AUTH_LOGIN_SUCCESS`, `AUTH_LOGIN_FAILED`, `AUTH_LOGIN_LOCKED`, `AUTH_ACCOUNT_LOCKED`, `AUTH_LOGOUT`,
+`AUTH_REFRESH_FAILED`, `AUTH_TOKEN_INVALID`, `AUTH_UNAUTHENTICATED`, `ACCESS_DENIED`, `RATE_LIMITED`, `USER_SIGNUP`,
+`USER_PASSWORD_CHANGED`, `USER_PASSWORD_CHANGE_FAILED`, `USER_ROLE_CHANGED`, `PAYMENT_CREATED`, `PAYMENT_CONFIRMED`,
+`PAYMENT_FAILED`, `PAYMENT_SIGNATURE_INVALID`, `PAYMENT_MERCHANT_INVALID`, `PAYMENT_AMOUNT_MISMATCH`,
+`PAYMENT_ORDER_NOT_FOUND`, `PAYMENT_IPN_DUPLICATE`, `PAYMENT_NEEDS_REFUND`, `PAYMENT_IPN_ERROR`, `ORDER_CANCELLED`,
+`ADMIN_ACTION`, `HTTP_SERVER_ERROR`; cảnh báo: `SECURITY_ALERT`.
+
+Luật cảnh báo đang chạy (`ALERT_RULES`, kích hoạt khi số sự kiện trong cửa sổ **≥ ngưỡng**):
+
+| Luật | Sự kiện | Gom theo | Ngưỡng / cửa sổ |
+|---|---|---|---|
+| `LOGIN_BRUTE_FORCE_USER` | `AUTH_LOGIN_FAILED`, `AUTH_LOGIN_LOCKED` | username | 10 / 5 phút |
+| `LOGIN_STUFFING_IP` | như trên | ip | 50 / 5 phút |
+| `ACCESS_DENIED_PROBE` | `ACCESS_DENIED` | userId (không có thì ip) | 5 / 1 phút |
+| `TOKEN_ABUSE_IP` | `AUTH_TOKEN_INVALID`, `AUTH_REFRESH_FAILED` | ip | 20 / 5 phút |
+| `PAYMENT_TAMPERING` | `PAYMENT_SIGNATURE_INVALID`, `PAYMENT_AMOUNT_MISMATCH`, `PAYMENT_MERCHANT_INVALID` | ip | 1 (ngay) |
+| `PAYMENT_NEEDS_REFUND` | `PAYMENT_NEEDS_REFUND` | orderCode | 1 (ngay) |
+| `ROLE_GRANTED_ADMIN` | `USER_ROLE_CHANGED` với `to = ROLE_ADMIN` | targetUserId | 1 (ngay) |
+| `ORDER_CANCEL_SPIKE` | `ORDER_CANCELLED` | toàn hệ thống | 20 / 10 phút |
+| `ADMIN_MASS_DELETE` | `ADMIN_ACTION` DELETE thành công | userId | 20 / 5 phút |
+| `SERVER_ERROR_SPIKE` | `HTTP_SERVER_ERROR`, `PAYMENT_IPN_ERROR` | toàn hệ thống | 20 / 5 phút |
+
+Giới hạn: bộ đếm nằm trong bộ nhớ, mất khi khởi động lại và tách riêng mỗi instance; khi chạy nhiều instance
+hãy đặt luật tương đương ở hệ thống gom log (ví dụ LogQL ở B4). Luật đối soát cuối ngày (vé `BOOKED` ≠ giao dịch
+VNPay thành công) và kênh gửi thông báo (email/Telegram/Slack) chưa làm trong mã.
+
 ## 6. Cách kiểm chứng sau khi sửa
 
 ```bash
 # Đăng nhập sai 3 lần rồi xem log
 for i in 1 2 3; do curl -s -o /dev/null -X POST localhost:8082/api/auth/login \
   -H 'Content-Type: application/json' -d '{"username":"admin","password":"sai"}'; done
-docker logs cinema-api 2>&1 | grep   # "cinema-api" là tên container ví dụ; chạy trực tiếp thì xem stdout của npm run start AUTH_LOGIN_FAILED | jq -c '{event, username, ip}'
+# "cinema-api" là tên container ví dụ; chạy trực tiếp thì xem stdout của npm run start
+docker logs cinema-api 2>&1 | grep AUTH_LOGIN_FAILED | jq -c '{event, username, ip}'
 # Kỳ vọng: 3 dòng JSON, KHÔNG có trường password
 
 # Log injection
@@ -222,6 +266,8 @@ curl -s -o /dev/null -X POST localhost:8082/api/auth/login -H 'Content-Type: app
 # Kỳ vọng: "x\\nFAKE LINE" nằm trên CÙNG một dòng JSON
 
 # Audit
+docker logs cinema-api 2>&1 | grep '"ADMIN_ACTION"' | jq -c '{at, userId, action, targetId, outcome}'
+# (chỉ khi đã áp dụng migrations/002 và cấu hình đẩy log vào DB)
 psql -c "SELECT at, actor_id, action, target_id FROM audit_logs ORDER BY at DESC LIMIT 5"
 ```
 

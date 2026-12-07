@@ -6,7 +6,6 @@ import vietqrLogo from '../../../assets/payment_method_logo/vietqr_logo.png';
 import vnpayLogo from '../../../assets/payment_method_logo/vnpay_logo.webp';
 import viettelMoneyLogo from '../../../assets/payment_method_logo/viettelmoney_logo.png';
 import momoLogo from '../../../assets/payment_method_logo/momo_logo.jpg';
-import bookingApi from '../../../services/bookingApi';
 import useConfirm from '../../../hooks/useConfirm';
 import useNotification from '../../../hooks/useNotification';
 import paymentApi from '../../../services/paymentApi';
@@ -17,7 +16,10 @@ const PaymentPage = () => {
     const { confirm, ConfirmComponent } = useConfirm();
     const { notify, NotificationComponent } = useNotification();
 
-    const { showtime, selectedSeats, totalPrice, priceStandard, priceVip, priceSweetbox } = location.state || {};
+    const { showtime, selectedSeats, totalPrice } = location.state || {};
+    // OWASP A10-15: hooks before the early return below (Rules of Hooks)
+    const [selectedMethod, setSelectedMethod] = useState('vnpay');
+    const [isAgreed, setIsAgreed] = useState(false);
 
     if (!showtime || !selectedSeats || selectedSeats.length === 0 || !totalPrice) {
         return (
@@ -39,8 +41,6 @@ const PaymentPage = () => {
     }
 
     const movie = showtime.movie;
-    const [selectedMethod, setSelectedMethod] = useState('vnpay');
-    const [isAgreed, setIsAgreed] = useState(false);
 
     const formatStartTime = (isoString) => {
         if (!isoString) return "";
@@ -88,11 +88,10 @@ const PaymentPage = () => {
                     return;
                 }
 
+                // Người mua lấy từ token, giá do server tự tính (OWASP A06-1) - chỉ gửi suất chiếu và ghế.
                 const payload = {
-                    userId: userId,
                     showtimeId: showtime.id,
-                    seatIds: seatIds,
-                    totalPrice: totalPrice
+                    seatIds: seatIds
                 };
 
                 try {
@@ -105,27 +104,14 @@ const PaymentPage = () => {
                     }
                 } catch (error) {
                     console.error('Error creating payment URL:', error);
-                    await notify('Lỗi hệ thống', 'Có lỗi xảy ra trong quá trình thanh toán', 'error');
+                    const message = typeof error?.response?.data === 'string' ? error.response.data : null;
+                    await notify('Lỗi hệ thống', message || 'Có lỗi xảy ra trong quá trình thanh toán', 'error');
                 }
             }
 
             else {
-                const isConfirmed = await confirm(
-                    "Xác nhận thanh toán",
-                    `Bạn có chắc chắn muốn tiến hành thanh toán ${totalPrice.toLocaleString('vi-VN')} VNĐ cho ghế ${selectedSeats.map(seat => seat.seatNumber).join(', ')} ?`, 'info'
-                );
-
-                if (!isConfirmed) {
-                    return;
-                }
-
-                try {
-                    const response = await bookingApi.booking(userId, showtime.id, seatIds, priceStandard, priceVip, priceSweetbox);
-                    navigate('/my-tickets');
-                } catch (error) {
-                    console.error('Error booking:', error);
-                    await notify('Lỗi hệ thống', 'Có lỗi xảy ra trong quá trình thanh toán', 'error');
-                }
+                // Vé chỉ được tạo qua cổng thanh toán (OWASP A06-2) - các phương thức khác chưa hỗ trợ.
+                await notify('Chưa hỗ trợ', 'Phương thức thanh toán này hiện chưa được hỗ trợ, vui lòng chọn VNPAY', 'info');
             }
         } catch (error) {
             console.error('Error confirming payment:', error);

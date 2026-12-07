@@ -6,6 +6,7 @@ import CustomButton from '../../../components/admin/common/CustomButton';
 import Breadcrumbs from '../../../components/admin/navigation/Breadcrumbs';
 import HeaderAdmin from '../../../components/admin/navigation/HeaderAdmin';
 import authApi from '../../../services/authApi';
+import { validatePassword } from '../../../utils/passwordPolicy';
 import useNotification from '../../../hooks/useNotification';
 import useConfirm from '../../../hooks/useConfirm';
 
@@ -43,6 +44,10 @@ export default function AddUser() {
             notify('Lỗi!', 'Tên đăng nhập không được để trống', 'error');
             return;
         }
+        if (!/^[A-Za-z0-9_.]{4,30}$/.test(user.username)) {
+            notify('Lỗi!', 'Tên đăng nhập gồm 4-30 ký tự: chữ cái, số, "_" hoặc "."', 'error');
+            return;
+        }
         if (!user.email.trim()) {
             notify('Lỗi!', 'Email không được để trống', 'error');
             return;
@@ -56,28 +61,19 @@ export default function AddUser() {
             notify('Lỗi!', 'Số điện thoại không được để trống', 'error');
             return;
         }
-        const phoneRegex = /^\d{1,10}$/;
+        const phoneRegex = /^0\d{9}$/;
         if (!phoneRegex.test(user.phoneNumber)) {
-            notify('Lỗi!', 'Số điện thoại phải là số và tối đa 10 số', 'error');
+            notify('Lỗi!', 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0', 'error');
             return;
         }
         if (!user.password) {
             notify('Lỗi!', 'Mật khẩu không được để trống', 'error');
             return;
         }
-        if (user.password.length < 8) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải có ít nhất 8 ký tự');
-            return;
-        }
-        if (!/^[A-Z]/.test(user.password)) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải bắt đầu bằng chữ cái viết hoa');
-            return;
-        }
-
-        const hasNumber = /\d/.test(user.password);
-        const hasSpecial = /[!@#$%^&*(),.?":{}|<>]/.test(user.password);
-        if (!hasNumber || !hasSpecial) {
-            notify('Lỗi đăng ký', 'Mật khẩu phải chứa ít nhất 1 số và 1 ký tự đặc biệt');
+        // OWASP A07-3: same policy as the server (length, not composition)
+        const passwordError = validatePassword(user.password, { username: user.username, email: user.email });
+        if (passwordError) {
+            notify('Lỗi!', passwordError, 'error');
             return;
         }
         if (user.password !== user.confirmPassword) {

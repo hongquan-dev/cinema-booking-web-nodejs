@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomInt } from 'crypto';
 import { DataSource, EntityManager, In, Repository } from 'typeorm';
-import { formatLocalDateTime, nowLocalDate } from '../../../common/local-date-time';
+import { formatLocalDateTime, isBefore, nowLocalDate, nowLocalDateTime, plusMinutes } from '../../../common/local-date-time';
+import { isOwnerOrAdmin } from '../../../common/ownership';
 import { Page, PageRequest } from '../../../common/page';
-import { Seat } from '../../../entities/seat.entity';
+import { securityLog } from '../../../common/security-log';
 import { Showtime } from '../../../entities/showtime.entity';
 import { Ticket } from '../../../entities/ticket.entity';
 import { User } from '../../../entities/user.entity';
-import { JavaIllegalArgumentException, JavaNullPointerException, javaTrim, requireId } from '../common/java-compat';
+import { JavaIllegalArgumentException, JavaNullPointerException, javaTrim } from '../common/java-compat';
 import { HIBERNATE_SQL, offsetOf, springPage, translateSqlError } from '../common/spring-data';
 import {
-  BookingRequest,
   OrderDetailResponse,
   OrderListResponse,
   SeatWithStatusResponse,
@@ -19,6 +19,14 @@ import {
 } from './dto/booking.dto';
 
 const ENTITY = 'com.example.cinema_booking_backend.entity';
+
+/** OWASP A06-7: a paid (BOOKED) order can be cancelled up to this many minutes before the showtime starts. */
+export const CANCEL_CUTOFF_MINUTES = 60;
+
+/** OWASP A01-7/A06-8: Crockford base32 (no I, L, O, U); 12 symbols = 60 random bits per order code. */
+const ORDER_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const ORDER_CODE_RANDOM_LENGTH = 12;
+const ORDER_CODE_MAX_ATTEMPTS = 5;
 
 /** LocalDate.parse(ISO_LOCAL_DATE) validity (calendar-checked). */
 function isValidLocalDate(s: string): boolean {
@@ -152,10 +160,11 @@ export class BookingService {
     });
   }
 
-  async getOrderDetailByCode(orderCode: string): Promise<OrderDetailResponse> {
+  /** OWASP A01-6 (deviates from Java): only the order's owner or an admin; others get "not found". */
+  async getOrderDetailByCode(orderCode: string, me: User): Promise<OrderDetailResponse> {
     const tickets = await this.findByOrderCode(this.dataSource.manager, orderCode);
 
-    if (tickets.length === 0) {
+    if (tickets.length === 0 || !tickets.every((t) => isOwnerOrAdmin(t.user?.id, me))) {
       throw new Error('Order not found with code: ' + orderCode);
     }
 
@@ -208,23 +217,6 @@ export class BookingService {
     };
   }
 
-  private determinePrice(seat: Seat, request: BookingRequest, showtime: Showtime): number {
-    if (seat.seatType == null) {
-      throw new JavaNullPointerException(
-        `Cannot invoke "String.toUpperCase()" because the return value of "${ENTITY}.Seat.getSeatType()" is null`,
-      );
-    }
-    switch (seat.seatType.toUpperCase()) {
-      case 'VIP':
-        return request.priceVip != null ? request.priceVip : showtime.basePrice;
-      case 'SWEETBOX':
-        return request.priceSweetbox != null ? request.priceSweetbox : showtime.basePrice;
-      case 'STANDARD':
-      default:
-        return request.priceStandard != null ? request.priceStandard : showtime.basePrice;
-    }
-  }
-
   async getTicketsByUserId(userId: string, page: number, size: number): Promise<Page<TicketListResponse>> {
     if (page < 1) throw new JavaIllegalArgumentException('Page number must be at least 1');
     if (size <= 0) throw new JavaIllegalArgumentException('Page size must be greater than 0');
@@ -254,12 +246,17 @@ export class BookingService {
     }));
   }
 
-  /** @Transactional(rollbackFor = Exception.class) */
-  async cancelBooking(orderCode: string): Promise<void> {
+  /**
+   * @Transactional(rollbackFor = Exception.class)
+   * OWASP A01-6/A06-7 (deviates from Java): only the owner or an admin may cancel (others get "not found");
+   * only PENDING/BOOKED orders; a BOOKED order only until CANCEL_CUTOFF_MINUTES before the showtime.
+   * A PENDING (unpaid) order may be cancelled any time, which releases its seats.
+   */
+  async cancelBooking(orderCode: string, me: User): Promise<void> {
     await this.dataSource.transaction(async (m) => {
       const tickets = await this.findByOrderCode(m, orderCode);
 
-      if (tickets.length === 0) {
+      if (tickets.length === 0 || !tickets.every((t) => isOwnerOrAdmin(t.user?.id, me))) {
         throw new Error('No tickets found with order code: ' + orderCode);
       }
 
@@ -267,8 +264,17 @@ export class BookingService {
       if (firstTicket.status === 'CANCELLED') {
         throw new Error('Order is already cancelled.');
       }
+      if (tickets.some((t) => t.status !== 'PENDING' && t.status !== 'BOOKED')) {
+        throw new Error('Only pending or booked orders can be cancelled.');
+      }
+      if (tickets.some((t) => t.status === 'BOOKED')) {
+        const startTime = firstTicket.showtime?.startTime;
+        if (startTime == null || !isBefore(nowLocalDateTime(), plusMinutes(startTime, -CANCEL_CUTOFF_MINUTES))) {
+          throw new Error(`Orders can only be cancelled at least ${CANCEL_CUTOFF_MINUTES} minutes before the showtime.`);
+        }
+      }
 
-      // JAVA-PARITY: no ownership check and no "showtime already started" check (commented out in Java).
+      const previousStatus = firstTicket.status;
       for (const ticket of tickets) ticket.status = 'CANCELLED';
 
       try {
@@ -276,6 +282,14 @@ export class BookingService {
       } catch (e) {
         throw translateSqlError(e, HIBERNATE_SQL.updateTicket);
       }
+      // OWASP A09-2: a cancelled BOOKED order is paid money to give back
+      securityLog('ORDER_CANCELLED', {
+        outcome: 'success',
+        orderCode,
+        ownerId: tickets[0].user?.id ?? null,
+        previousStatus,
+        ticketCount: tickets.length,
+      });
     });
   }
 
@@ -285,74 +299,21 @@ export class BookingService {
     return loadInOrder(m, Ticket, rows.map((r) => r.id));
   }
 
-  /** yyMMdd + random 100..999, retried until unused. */
-  static async generateUniqueOrderCode(m: EntityManager): Promise<string> {
+  /** OWASP A01-7 (deviates from Java's yyMMdd + 100..999): yyMMdd + 12 CSPRNG base32 symbols (60 bits). */
+  static newOrderCode(): string {
     const d = nowLocalDate(); // yyyy-MM-dd
-    const prefix = d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10);
-    let orderCode: string;
-    let exists: boolean;
-    do {
-      const randomNumber = randomInt(900) + 100;
-      orderCode = prefix + randomNumber;
-      const r = await m.query('SELECT 1 FROM tickets t WHERE t.order_code = $1 LIMIT 1', [orderCode]);
-      exists = r.length > 0;
-    } while (exists);
-    return orderCode;
+    let code = d.slice(2, 4) + d.slice(5, 7) + d.slice(8, 10);
+    for (let i = 0; i < ORDER_CODE_RANDOM_LENGTH; i++) code += ORDER_CODE_ALPHABET[randomInt(ORDER_CODE_ALPHABET.length)];
+    return code;
   }
 
-  /** @Transactional(rollbackFor = Exception.class) */
-  async createBooking(request: BookingRequest): Promise<Ticket[]> {
-    return this.dataSource.transaction(async (m) => {
-      const showtime = await m.findOne(Showtime, { where: { id: requireId(request.showtimeId) } });
-      if (!showtime) throw new Error('Showtime not found');
-
-      // NOT IN JAVA (safety): serialize concurrent bookings of the same showtime. The Java code only does
-      // check-then-insert without any lock, so two parallel requests could both book the same seat.
-      // The row lock makes the existence check + insert atomic between Node requests; results are unchanged.
-      await m.query('SELECT s.id FROM showtimes s WHERE s.id = $1 FOR UPDATE', [showtime.id]);
-
-      const user = await m.findOne(User, { where: { id: requireId(request.userId) } });
-      if (!user) throw new Error('User not found');
-
-      const sharedOrderCode = await BookingService.generateUniqueOrderCode(m);
-
-      const savedTickets: Ticket[] = [];
-
-      if (request.seatIds == null) {
-        throw new JavaNullPointerException(
-          'Cannot invoke "java.util.List.iterator()" because the return value of "com.example.cinema_booking_backend.dto.ticket.BookingRequest.getSeatIds()" is null',
-        );
-      }
-      for (const seatId of request.seatIds) {
-        // existsByShowtimeIdAndSeatIdAndStatus(showtimeId, seatId, BOOKED) - null seatId -> IS NULL
-        // JAVA-PARITY: only BOOKED tickets block the seat here; PENDING ones (VNPay in progress) do not.
-        const occupied = await m.query(
-          `SELECT 1 FROM tickets t WHERE t.showtime_id = $1 AND ${seatId == null ? 't.seat_id IS NULL' : 't.seat_id = $3'} AND t.status = $2 LIMIT 1`,
-          seatId == null ? [request.showtimeId, 'BOOKED'] : [request.showtimeId, 'BOOKED', seatId],
-        );
-        if (occupied.length > 0) {
-          throw new Error('Seat ' + seatId + ' is already occupied!');
-        }
-
-        const seat = await m.findOne(Seat, { where: { id: requireId(seatId) } });
-        if (!seat) throw new Error('Seat not found: ' + seatId);
-
-        const ticket = new Ticket();
-        ticket.orderCode = sharedOrderCode;
-        ticket.showtime = showtime;
-        ticket.seat = seat;
-        ticket.user = user;
-        ticket.status = 'BOOKED';
-        ticket.finalPrice = this.determinePrice(seat, request, showtime);
-
-        try {
-          savedTickets.push(await m.save(ticket));
-        } catch (e) {
-          throw translateSqlError(e, HIBERNATE_SQL.insertTicket);
-        }
-      }
-
-      return savedTickets;
-    });
+  /** OWASP A06-8: bounded retries (no endless loop while holding row locks); fails closed. */
+  static async generateUniqueOrderCode(m: EntityManager): Promise<string> {
+    for (let attempt = 0; attempt < ORDER_CODE_MAX_ATTEMPTS; attempt++) {
+      const orderCode = BookingService.newOrderCode();
+      const r = await m.query('SELECT 1 FROM tickets t WHERE t.order_code = $1 LIMIT 1', [orderCode]);
+      if (r.length === 0) return orderCode;
+    }
+    throw new Error('Could not generate an order code, please try again.');
   }
 }

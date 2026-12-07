@@ -10,6 +10,7 @@ import HeaderAdmin from '../../../components/admin/navigation/HeaderAdmin';
 import useNotification from '../../../hooks/useNotification';
 import useConfirm from '../../../hooks/useConfirm';
 import postApi from '../../../services/postApi';
+import { getErrorMessage } from '../../../utils/errorMessage';
 import { PostCategoryLabels, PostStatusLabels } from '../../../enums/postEnum';
 
 export default function PostInformation() {
@@ -94,7 +95,7 @@ export default function PostInformation() {
                 await notify('Thành công', 'Bài viết đã được cập nhật!', 'success');
             }
         } catch (error) {
-            const msg = error.response?.data?.message || 'Cập nhật thất bại';
+            const msg = getErrorMessage(error, 'Cập nhật thất bại');
             notify('Lỗi hệ thống', msg, 'error');
         }
         finally {

@@ -41,7 +41,7 @@ const ProfilePage = () => {
 
             try {
                 setLoading(true);
-                const response = await userApi.getById(userId);
+                const response = await userApi.getMyProfile();
                 const userData = response.data;
 
                 setFormData({
@@ -97,12 +97,11 @@ const ProfilePage = () => {
 
         if (!isConfirmed) return;
 
-        const userId = localStorage.getItem('userId');
         try {
             setLoading(true);
-            const response = await userApi.updateAvatar(userId, file);
+            const response = await userApi.updateMyAvatar(file);
 
-            const profileRes = await userApi.getById(userId);
+            const profileRes = await userApi.getMyProfile();
             setFormData(prev => ({
                 ...prev,
                 avatar: profileRes.data.avatar
@@ -127,13 +126,11 @@ const ProfilePage = () => {
             notify('Lỗi đăng ký', 'Email phải có đuôi @gmail.com');
             return;
         }
-        const phoneRegex = /^\d{1,10}$/;
+        const phoneRegex = /^0\d{9}$/;
         if (!phoneRegex.test(formData.phone)) {
-            notify('Lỗi đăng ký', 'Số điện thoại phải là số và tối đa 10 số');
+            notify('Lỗi đăng ký', 'Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0');
             return;
         }
-
-        const userId = localStorage.getItem('userId');
 
         const isConfirmed = await confirm(
             "Xác nhận cập nhật",
@@ -153,7 +150,7 @@ const ProfilePage = () => {
                 email: formData.email
             };
 
-            await userApi.updateProfile(userId, updateData);
+            await userApi.updateMyProfile(updateData);
             localStorage.setItem('fullName', formData.fullName);
 
             notify("Thành công", "Cập nhật thông tin cá nhân thành công", "success");
@@ -181,7 +178,7 @@ const ProfilePage = () => {
                 return;
             }
 
-            await userApi.requestVerification(userId);
+            await userApi.requestMyVerification();
             notify("Thành công", "Yêu cầu xác thực thành công", "success");
         } catch (err) {
             const errMes = err.response?.data?.message;

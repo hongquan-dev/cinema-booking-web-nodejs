@@ -133,7 +133,7 @@ This project is divided into two main parts (Web server, Client) and an AI serve
 2. **Install required libraries:**
 
    ```bash
-   pnpm install
+   pnpm install --frozen-lockfile
    ```
    *(If you don't have pnpm, you can install it using the command: `npm install -g pnpm`)*
 

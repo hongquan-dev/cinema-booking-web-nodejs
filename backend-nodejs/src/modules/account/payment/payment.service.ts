@@ -1,112 +1,119 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { Request } from 'express';
-import { DataSource } from 'typeorm';
-import { nowLocalDateTime, plusMinutes } from '../../../common/local-date-time';
+import { DataSource, In, QueryFailedError } from 'typeorm';
+import { isAfter, nowLocalDateTime, plusMinutes } from '../../../common/local-date-time';
+import { securityLog } from '../../../common/security-log';
 import { appConfig } from '../../../config';
+import { type DayType, MovieFormat, SeatType } from '../../../entities/enums';
 import { Seat } from '../../../entities/seat.entity';
 import { Showtime } from '../../../entities/showtime.entity';
 import { Ticket } from '../../../entities/ticket.entity';
-import { User } from '../../../entities/user.entity';
+import type { User } from '../../../entities/user.entity';
+import { TicketPriceService } from '../../scheduling/ticket-price/ticket-price.service';
 import { BookingService } from '../booking/booking.service';
-import {
-  JavaIllegalArgumentException,
-  JavaNullPointerException,
-  JavaNumberFormatException,
-  javaCast,
-  javaDoubleToLongString,
-  javaDoubleToString,
-  javaDoubleValueOf,
-  javaToString,
-  javaUuidFromString,
-} from '../common/java-compat';
+import { JavaIllegalArgumentException } from '../common/java-compat';
 import { HIBERNATE_SQL, translateSqlError } from '../common/spring-data';
+import type { CreatePaymentDto } from './dto/create-payment.dto';
 import { javaUrlEncode, VNPAYConfig } from './vnpay.config';
+import { type VnpQuery, verifyVnpaySignature } from './vnpay-verify';
+
+export type VnpIpnResponse = { RspCode: string; Message: string };
 
 /** yyyyMMddHHmmss of a LocalDateTime string */
 const vnpDate = (ldt: string) => ldt.slice(0, 19).replace(/[-T:]/g, '');
 
-/** BigDecimal.valueOf(double) - NaN/Infinity are rejected by the BigDecimal(String) constructor. */
-function bigDecimalValueOf(d: number): number {
-  if (!Number.isFinite(d)) {
-    const c = javaDoubleToString(d).replace(/^-/, '').charAt(0);
-    throw new JavaNumberFormatException(
-      `Character ${c} is neither a decimal digit number, decimal point, nor "e" notation exponential mark.`,
-    );
-  }
-  return d;
-}
+const SEAT_LOCK_SQL =
+  'SELECT count(t.id) AS count FROM tickets t WHERE t.showtime_id = $1 AND t.seat_id = ANY($2::uuid[]) ' +
+  "AND (t.status = 'BOOKED' OR t.status = 'PENDING')";
 
 /** Port of services/user/PaymentService.java */
 @Injectable()
 export class PaymentService {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly ticketPriceService: TicketPriceService,
+  ) {}
 
-  /** @Transactional */
-  async createPaymentUrl(payload: Record<string, unknown>, request: Request): Promise<string> {
-    return this.dataSource.transaction(async (m) => {
-      const userIdStr = javaCast<string | null>(payload['userId'], 'java.lang.String');
-      const showtimeIdStr = javaCast<string | null>(payload['showtimeId'], 'java.lang.String');
-      const seatIdsStr = javaCast<unknown[] | null>(payload['seatIds'], 'java.util.List');
-      const rawTotal = payload['totalPrice'];
-      if (rawTotal == null) {
-        throw new JavaNullPointerException(
-          'Cannot invoke "Object.toString()" because the return value of "java.util.Map.get(Object)" is null',
+  /**
+   * @Transactional
+   * OWASP A06-1/A06-3/A01-8 (deviates from Java): the buyer is the authenticated user, each ticket price comes
+   * from the ticket_prices table (same criteria as GET /api/admin/ticket-prices/calculate used by the frontend),
+   * seats must be active seats of the showtime's room, and a user may hold only one PENDING order at a time.
+   */
+  async createPaymentUrl(dto: CreatePaymentDto, user: User, request: Request): Promise<string> {
+    let order: Record<string, unknown> = {};
+    const url = await this.dataSource.transaction(async (m) => {
+      // serialize concurrent orders of the same user (pending-order limit below)
+      await m.query('SELECT u.id FROM users u WHERE u.id = $1 FOR UPDATE', [user.id]);
+      const pending = await m.query(
+        "SELECT 1 FROM tickets t WHERE t.user_id = $1 AND t.status = 'PENDING' LIMIT 1",
+        [user.id],
+      );
+      if (pending.length > 0) {
+        throw new JavaIllegalArgumentException(
+          'You already have an order awaiting payment. Please complete it or wait for it to expire.',
         );
       }
-      const totalPrice = javaDoubleValueOf(javaToString(rawTotal));
 
-      const orderCode = await BookingService.generateUniqueOrderCode(m);
-
-      const user = await m.findOne(User, { where: { id: javaUuidFromString(userIdStr) } });
-      const showtime = await m.findOne(Showtime, { where: { id: javaUuidFromString(showtimeIdStr) } });
-
-      if (user == null || showtime == null) {
+      const showtime = await m.findOne(Showtime, { where: { id: dto.showtimeId } });
+      if (showtime == null) {
         throw new JavaIllegalArgumentException('User information or showtime details do not exist.');
+      }
+      // OWASP A06-6: no tickets for a showtime that has already started
+      if (!isAfter(showtime.startTime, nowLocalDateTime())) {
+        throw new JavaIllegalArgumentException('This showtime has already started.');
       }
 
       // NOT IN JAVA (safety): serialize concurrent payments/bookings for the same showtime so the
       // "seat already taken" count below and the PENDING inserts are atomic between Node requests.
       await m.query('SELECT s.id FROM showtimes s WHERE s.id = $1 FOR UPDATE', [showtime.id]);
 
-      if (seatIdsStr == null) {
-        throw new JavaNullPointerException('Cannot invoke "java.util.List.stream()" because "seatIdsStr" is null');
-      }
-      // JAVA-PARITY: unchecked List<String> - elements are cast when used
-      const seatUuids = seatIdsStr.map((s) => javaUuidFromString(javaCast<string | null>(s, 'java.lang.String')));
-      const [{ count }] = await m.query(
-        'SELECT count(t.id) AS count FROM tickets t WHERE t.showtime_id = $1 AND t.seat_id = ANY($2::uuid[]) ' +
-          "AND (t.status = 'BOOKED' OR t.status = 'PENDING')",
-        [showtime.id, seatUuids],
-      );
-      const activeTicketsCount = Number(count);
-
-      if (activeTicketsCount > 0) {
-        throw new JavaIllegalArgumentException(
-          'One or more selected seats are currently being processed or already booked.',
-        );
+      const found = await m.find(Seat, {
+        where: { id: In(dto.seatIds), room: { id: showtime.room.id }, isActive: true },
+      });
+      const seatsById = new Map(found.map((s) => [s.id.toLowerCase(), s]));
+      const seats = dto.seatIds.map((id) => seatsById.get(id));
+      if (seats.some((s) => s == null)) {
+        throw new JavaIllegalArgumentException('One or more selected seats are invalid for this showtime.');
       }
 
-      for (const seatIdStr of seatIdsStr) {
-        const seat = await m.findOne(Seat, { where: { id: javaUuidFromString(seatIdStr as string) } });
-        // JAVA-PARITY: unknown seat ids are silently skipped (but still count in the price division)
-        if (seat != null) {
-          const ticket = new Ticket();
-          ticket.orderCode = orderCode;
-          ticket.user = user;
-          ticket.showtime = showtime;
-          ticket.seat = seat;
-          ticket.status = 'PENDING';
-          ticket.finalPrice = bigDecimalValueOf(totalPrice / seatIdsStr.length);
-          try {
-            await m.save(ticket);
-          } catch (e) {
-            throw translateSqlError(e, HIBERNATE_SQL.insertTicket);
-          }
+      const seatTaken = 'One or more selected seats are currently being processed or already booked.';
+      const [{ count }] = await m.query(SEAT_LOCK_SQL, [showtime.id, dto.seatIds]);
+      if (Number(count) > 0) {
+        throw new JavaIllegalArgumentException(seatTaken);
+      }
+
+      const orderCode = await BookingService.generateUniqueOrderCode(m);
+      const priceBySeatType = new Map<SeatType, number>();
+      let totalCents = 0;
+      for (const seat of seats as Seat[]) {
+        const seatType = PaymentService.seatTypeOf(seat);
+        let price = priceBySeatType.get(seatType);
+        if (price === undefined) {
+          price = await this.priceFor(showtime, seatType);
+          priceBySeatType.set(seatType, price);
+        }
+        totalCents += Math.round(price * 100);
+
+        const ticket = new Ticket();
+        ticket.orderCode = orderCode;
+        ticket.user = user;
+        ticket.showtime = showtime;
+        ticket.seat = seat;
+        ticket.status = 'PENDING';
+        ticket.finalPrice = price;
+        try {
+          await m.save(ticket);
+        } catch (e) {
+          // OWASP A06-5: last line of defence, the ux_ticket_active_seat partial unique index (migrations/001)
+          if (PaymentService.isUniqueViolation(e, 'ux_ticket_active_seat')) throw new JavaIllegalArgumentException(seatTaken);
+          throw translateSqlError(e, HIBERNATE_SQL.insertTicket);
         }
       }
 
-      const amount = javaDoubleToLongString(totalPrice * 100);
+      // vnp_Amount = total VND x 100, the unit processIpn compares against (orderAmount)
+      const amount = String(totalCents);
 
       const vnpParams = new Map<string, string | null>();
       vnpParams.set('vnp_Version', '2.1.0');
@@ -127,8 +134,12 @@ export class PaymentService {
       vnpParams.set('vnp_CreateDate', vnpDate(now));
       vnpParams.set('vnp_ExpireDate', vnpDate(plusMinutes(now, 5)));
 
+      order = { orderCode, amount, showtimeId: showtime.id, seatCount: seats.length };
       return PaymentService.buildPaymentUrl(appConfig.vnpay.url, appConfig.vnpay.hashSecret, vnpParams);
     });
+    // OWASP A09-2 (after commit); the signed URL itself is never logged
+    securityLog('PAYMENT_CREATED', { outcome: 'success', userId: user.id, ...order });
+    return url;
   }
 
   /** The sorted query / hash-data loop of createPaymentUrl, byte-for-byte. */
@@ -154,27 +165,141 @@ export class PaymentService {
     return vnpUrl + '?' + queryUrl;
   }
 
-  /** @Transactional */
-  async processCallback(orderCode: string, responseCode: string): Promise<Record<string, string>> {
-    return this.dataSource.transaction(async (m) => {
-      const rows: { id: string }[] = await m.query('SELECT t.id FROM tickets t WHERE t.order_code = $1', [orderCode]);
-      const tickets = rows.length ? await m.find(Ticket, { where: rows.map((r) => ({ id: r.id })) }) : [];
+  /**
+   * VNPay IPN (server-to-server call) - the only place that confirms or cancels an order (A08-2, A08-3, A08-5).
+   * NOT IN JAVA: signature, merchant, amount and PENDING-status checks; idempotent on replay.
+   * Returns VNPay's RspCode contract: 00 ok, 01 order not found, 02 already confirmed, 04 invalid amount,
+   * 97 invalid signature, 99 other error.
+   */
+  async processIpn(query: VnpQuery): Promise<VnpIpnResponse> {
+    const q = query as Record<string, string>;
+    // OWASP A09-2: fields for reconciliation; never vnp_SecureHash
+    const ipn = { source: 'ipn', orderCode: q.vnp_TxnRef, transactionNo: q.vnp_TransactionNo, amount: q.vnp_Amount };
+    if (!verifyVnpaySignature(query, appConfig.vnpay.hashSecret)) {
+      securityLog('PAYMENT_SIGNATURE_INVALID', { outcome: 'failure', ...ipn });
+      return { RspCode: '97', Message: 'Invalid signature' };
+    }
+    if (q.vnp_TmnCode !== appConfig.vnpay.tmnCode) {
+      securityLog('PAYMENT_MERCHANT_INVALID', { outcome: 'failure', ...ipn });
+      return { RspCode: '99', Message: 'Invalid merchant' };
+    }
 
-      if (tickets.length === 0) {
-        return { status: 'NOT_FOUND', message: 'No matching order found.' };
-      }
+    try {
+      return await this.dataSource.transaction(async (m): Promise<VnpIpnResponse> => {
+        // row lock: concurrent/replayed IPNs for the same order are serialized
+        const rows: { id: string }[] = await m.query(
+          'SELECT t.id FROM tickets t WHERE t.order_code = $1 FOR UPDATE',
+          [q.vnp_TxnRef],
+        );
+        const tickets = rows.length ? await m.find(Ticket, { where: rows.map((r) => ({ id: r.id })) }) : [];
+        if (tickets.length === 0) {
+          securityLog('PAYMENT_ORDER_NOT_FOUND', { outcome: 'failure', ...ipn });
+          return { RspCode: '01', Message: 'Order not found' };
+        }
+        const userId = tickets[0].user?.id ?? null;
 
-      // JAVA-PARITY: no vnp_SecureHash verification and no status check - the caller decides the outcome.
-      const status = responseCode === '00' ? 'BOOKED' : 'CANCELLED';
-      for (const ticket of tickets) ticket.status = status;
-      try {
-        await m.save(tickets);
-      } catch (e) {
-        throw translateSqlError(e, HIBERNATE_SQL.updateTicket);
-      }
-      return responseCode === '00'
-        ? { status: 'SUCCESS', message: 'Booking successfully.' }
-        : { status: 'FAILED', message: 'Booking failed.' };
-    });
+        const expected = PaymentService.orderAmount(tickets);
+        // vnp_Amount = trunc(total * 100); allow only the sub-unit rounding of the per-seat price split
+        if (!/^\d+$/.test(q.vnp_Amount ?? '') || Math.abs(Number(q.vnp_Amount) - expected) >= 1) {
+          securityLog('PAYMENT_AMOUNT_MISMATCH', { outcome: 'failure', userId, ...ipn, expected });
+          return { RspCode: '04', Message: 'Invalid amount' };
+        }
+
+        const paid = q.vnp_ResponseCode === '00' && q.vnp_TransactionStatus === '00';
+        if (tickets.some((t) => t.status !== 'PENDING')) {
+          // never revive an EXPIRED/CANCELLED order (seat may be resold) nor flip a BOOKED one
+          if (paid && tickets.some((t) => t.status !== 'BOOKED')) {
+            securityLog('PAYMENT_NEEDS_REFUND', { outcome: 'failure', userId, ...ipn, status: tickets[0].status });
+          } else {
+            securityLog('PAYMENT_IPN_DUPLICATE', { level: 'INFO', userId, ...ipn, status: tickets[0].status });
+          }
+          return { RspCode: '02', Message: 'Order already confirmed' };
+        }
+
+        const status = paid ? 'BOOKED' : 'CANCELLED';
+        for (const ticket of tickets) ticket.status = status;
+        try {
+          await m.save(tickets);
+        } catch (e) {
+          throw translateSqlError(e, HIBERNATE_SQL.updateTicket);
+        }
+        securityLog(paid ? 'PAYMENT_CONFIRMED' : 'PAYMENT_FAILED', {
+          outcome: paid ? 'success' : 'failure',
+          userId,
+          ...ipn,
+          responseCode: q.vnp_ResponseCode,
+          transactionStatus: q.vnp_TransactionStatus,
+        });
+        return { RspCode: '00', Message: 'Confirm Success' };
+      });
+    } catch (e) {
+      securityLog('PAYMENT_IPN_ERROR', { outcome: 'error', ...ipn, error: e instanceof Error ? e.message : String(e) });
+      return { RspCode: '99', Message: 'Unknown error' };
+    }
+  }
+
+  /**
+   * VNPay Return URL (browser redirect, called by the frontend with the full vnp_* query string).
+   * Read-only (A08-4, A08-6): verifies the signature and the caller's ownership, then reports the order status
+   * that the IPN has set. Response shape kept from Java: { status: SUCCESS | FAILED | PENDING, message }.
+   */
+  async processReturn(query: VnpQuery, currentUser: User | null): Promise<Record<string, string>> {
+    if (!verifyVnpaySignature(query, appConfig.vnpay.hashSecret)) {
+      securityLog('PAYMENT_SIGNATURE_INVALID', { outcome: 'failure', source: 'return', orderCode: (query as Record<string, string>).vnp_TxnRef });
+      return { status: 'INVALID_SIGNATURE', message: 'Invalid payment signature.' };
+    }
+    const q = query as Record<string, string>;
+    const tickets = q.vnp_TxnRef ? await this.dataSource.manager.find(Ticket, { where: { orderCode: q.vnp_TxnRef } }) : [];
+    const isOwner =
+      currentUser != null && (currentUser.role === 'ROLE_ADMIN' || tickets.every((t) => t.user?.id === currentUser.id));
+    if (tickets.length === 0 || !isOwner) {
+      return { status: 'NOT_FOUND', message: 'No matching order found.' };
+    }
+
+    if (tickets.every((t) => t.status === 'BOOKED')) return { status: 'SUCCESS', message: 'Booking successfully.' };
+    if (tickets.some((t) => t.status === 'PENDING') && q.vnp_ResponseCode === '00') {
+      return { status: 'PENDING', message: 'Payment is being processed.' };
+    }
+    return { status: 'FAILED', message: 'Booking failed.' };
+  }
+
+  /** Server-side order total in VNPay units (VND x 100). */
+  static orderAmount(tickets: Ticket[]): number {
+    return tickets.reduce((sum, t) => sum + Number(t.finalPrice ?? 0), 0) * 100;
+  }
+
+  /** ADULT price of one seat type for a showtime, from the ticket_prices table. */
+  private async priceFor(showtime: Showtime, seatType: SeatType): Promise<number> {
+    const { movieFormat, dayType, time } = PaymentService.pricingCriteria(showtime);
+    const config = await this.ticketPriceService.calculatePrice(movieFormat, seatType, dayType, 'ADULT', time);
+    return Number(config.ticketPrice);
+  }
+
+  /** PostgreSQL unique_violation (23505) on the given constraint/index. */
+  static isUniqueViolation(e: unknown, constraint: string): boolean {
+    const d = e instanceof QueryFailedError ? ((e as any).driverError ?? {}) : {};
+    return d.code === '23505' && d.constraint === constraint;
+  }
+
+  /** Seat.seatType, case-insensitive; unknown/null types are priced as STANDARD (as BookingService did). */
+  static seatTypeOf(seat: Seat): SeatType {
+    const t = (seat.seatType ?? '').toUpperCase();
+    return (SeatType as readonly string[]).includes(t) ? (t as SeatType) : 'STANDARD';
+  }
+
+  /**
+   * Same criteria as the booking pages send to /api/admin/ticket-prices/calculate:
+   * movieFormat "_" + showtime.format (or the format itself, e.g. IMAX), Fri/Sat/Sun = WEEKEND, start time HH:mm.
+   */
+  static pricingCriteria(showtime: Showtime): { movieFormat: MovieFormat; dayType: DayType; time: string } {
+    const format = (showtime.format ?? '').toUpperCase();
+    const movieFormat = [`_${format}`, format].find((f) => (MovieFormat as readonly string[]).includes(f));
+    if (movieFormat == null) {
+      throw new JavaIllegalArgumentException('Unsupported showtime format: ' + showtime.format);
+    }
+    const [y, mo, d] = showtime.startTime.slice(0, 10).split('-').map(Number);
+    const weekday = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+    const dayType: DayType = weekday === 0 || weekday === 5 || weekday === 6 ? 'WEEKEND' : 'WEEKDAY';
+    return { movieFormat: movieFormat as MovieFormat, dayType, time: showtime.startTime.slice(11, 16) };
   }
 }

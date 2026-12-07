@@ -57,10 +57,11 @@ export class VNPAYConfig {
 
   /**
    * HMAC-SHA512 (the Java code implements RFC 2104 by hand with a 128-byte block; identical to the standard),
-   * lower-case hex. Returns "" when key or data is null (exception swallowed in Java).
+   * lower-case hex. OWASP A10-9 (deviates from Java, which returned ""): a missing key/data is a configuration
+   * error and throws, so no signature is ever computed or compared with an empty value.
    */
   static hmacSHA512(key: string | null, data: string | null): string {
-    if (key == null || data == null) return '';
+    if (!key || data == null) throw new Error('VNPay HMAC: secret key or data is missing');
     return createHmac('sha512', Buffer.from(key, 'utf8')).update(Buffer.from(data, 'utf8')).digest('hex');
   }
 

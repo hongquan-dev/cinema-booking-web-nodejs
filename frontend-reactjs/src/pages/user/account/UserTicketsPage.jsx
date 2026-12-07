@@ -9,6 +9,7 @@ import useConfirm from '../../../hooks/useConfirm';
 import TicketCard from '../../../components/user/card/TicketCard';
 import TicketDetailModal from '../../../components/user/card/TicketDetailModal';
 import { generateTicketDocx } from '../../../utils/exportDocx';
+import { getErrorMessage } from '../../../utils/errorMessage';
 
 const UserTicketsPage = () => {
     const [currentPage, setCurrentPage] = useState(1);
@@ -30,7 +31,7 @@ const UserTicketsPage = () => {
             }
             setLoading(true);
             try {
-                const response = await bookingApi.getUserTickets(userId, currentPage, itemsPerPage);
+                const response = await bookingApi.getUserTickets(currentPage, itemsPerPage);
 
                 if (response.tickets && Array.isArray(response.tickets)) {
                     const formattedTickets = response.tickets.map(ticket => {
@@ -88,7 +89,7 @@ const UserTicketsPage = () => {
             setRefreshTrigger(prev => prev + 1);
         } catch (error) {
             console.error("Failed to cancel ticket:", error);
-            const errorMessage = 'Không thể hủy vé. Vui lòng thử lại sau';
+            const errorMessage = getErrorMessage(error, 'Không thể hủy vé. Vui lòng thử lại sau');
             notify('Lỗi', errorMessage, 'error');
         }
     };

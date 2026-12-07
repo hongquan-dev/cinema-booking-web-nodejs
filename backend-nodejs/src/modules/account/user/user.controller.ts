@@ -5,15 +5,17 @@ import type { Request, Response } from 'express';
 import { Repository } from 'typeorm';
 import { CurrentUser } from '../../../auth/current-user.decorator';
 import { messageOf, SpringHttpError } from '../../../common/errors';
+import { avatarUploadOptions, VERIFY_PAGE_CSP } from '../../../common/http-security';
 import { IntPipe, OptionalPipe, StringPipe, UuidPipe } from '../../../common/pipes';
 import { ResponseEntity } from '../../../common/response-entity';
+import { validateBody } from '../../../common/validation';
 import { appConfig } from '../../../config';
 import { User } from '../../../entities/user.entity';
 import { VerificationToken } from '../../../entities/verification-token.entity';
 import { isBefore, nowLocalDateTime } from '../../../common/local-date-time';
 import { JsonBody, jString } from '../common/jackson';
 import { isIllegalArgument, javaMessageOf, javaTrim } from '../common/java-compat';
-import { bindUserBody } from '../common/user-body';
+import { ADMIN_UPDATE_USER_SCHEMA, AdminUpdateUserDto } from './dto/update-profile.dto';
 import { UploadedPart, UserService } from './user.service';
 
 const CENTER_TEXT_HTML =
@@ -49,6 +51,8 @@ const CENTER_TEXT_HTML =
 
 /** ResponseEntity...contentType(MediaType.TEXT_HTML).body(html) (StringHttpMessageConverter adds the charset). */
 function sendHtml(res: Response, status: number, html: string) {
+  // OWASP A02-1: the page only needs its inline <style>; scripts stay blocked (fullName is not escaped)
+  res.setHeader('Content-Security-Policy', VERIFY_PAGE_CSP);
   res.status(status).type('text/html;charset=UTF-8').send(html);
 }
 
@@ -101,9 +105,11 @@ export class UserController {
 
     const user = verificationToken.user;
     user.isVerified = true;
-    await this.userRepository.save(user);
-
-    await this.tokenRepository.remove(verificationToken);
+    // OWASP A10-6: verifying the user and consuming the token succeed or fail together
+    await this.userRepository.manager.transaction(async (m) => {
+      await m.save(user);
+      await m.remove(verificationToken);
+    });
 
     const displayName = user.fullName != null && javaTrim(user.fullName).length > 0 ? user.fullName : 'Khách hàng';
 
@@ -146,9 +152,11 @@ export class UserController {
 
   @Put(':id')
   async updateProfile(@Param('id', new UuidPipe()) id: string, @JsonBody() body: Record<string, unknown>) {
-    const updateRequest = bindUserBody(body);
     try {
-      const updatedUser = await this.userService.updateProfile(id, updateRequest);
+      // Whitelist DTO (OWASP A05-4/A08-7): invalid data -> 400 {message}.
+      // Route is ROLE_ADMIN-only (SecurityMiddleware), so the role may be changed here.
+      const updateRequest = validateBody<AdminUpdateUserDto>(body, ADMIN_UPDATE_USER_SCHEMA);
+      const updatedUser = await this.userService.updateProfile(id, updateRequest, true);
       // JAVA-PARITY: the controller builds {data, message} but returns the bare UserResponse.
       return ResponseEntity.ok(updatedUser);
     } catch (e) {
@@ -157,7 +165,7 @@ export class UserController {
   }
 
   @Put(':id/avatar')
-  @UseInterceptors(AnyFilesInterceptor({ limits: { fileSize: appConfig.maxFileSizeBytes } }))
+  @UseInterceptors(AnyFilesInterceptor(avatarUploadOptions(appConfig.maxFileSizeBytes)))
   async updateAvatar(
     @Param('id', new UuidPipe()) id: string,
     @Req() req: Request,
@@ -173,7 +181,9 @@ export class UserController {
       const updatedUser = await this.userService.updateAvatar(id, part);
       return ResponseEntity.ok({ data: updatedUser, message: 'Avatar updated successfully' });
     } catch (e) {
-      return ResponseEntity.badRequest({ message: 'Update avatar failed: ' + messageOf(e) });
+      // OWASP A10-11: only business errors are shown; Cloudinary/DB failures -> 500 generic (SpringErrorFilter)
+      if (isIllegalArgument(e)) return ResponseEntity.badRequest({ message: 'Update avatar failed: ' + javaMessageOf(e) });
+      throw e;
     }
   }
 

@@ -107,6 +107,12 @@ async function exportRevenue(rows) {
 
 Tương tự, đổi `@studio-freight/lenis` sang `lenis` (A03-3).
 
+Đã triển khai (frontend-reactjs): bỏ `xlsx`; nút "Xuất báo cáo" ở `MovieRevenueDetails.jsx`/`CinemaRevenueDetails.jsx`
+xuất **CSV UTF-8 có BOM** (mở được bằng Excel) qua `src/utils/exportCsv.js` (không thêm phụ thuộc, dùng `file-saver` sẵn có;
+chặn CSV/formula injection bằng tiền tố `'` cho ô bắt đầu bằng `= + - @`). Tệp tải về đổi đuôi `.xlsx` → `.csv`.
+`@studio-freight/lenis` không được dùng ở đâu nên đã gỡ hẳn (A03-3). Nâng trong khoảng tương thích `axios` 1.22,
+`react-router-dom` 7.18.7, `docx` 9.16.2 và các devDependency (vite 7.3.8, postcss 8.5.34…): `pnpm audit` → 0 lỗ hổng.
+
 ### B2. Nâng `typeorm` (sửa A03-2)
 
 `typeorm@1.x` có thay đổi phá vỡ tương thích. Cần nâng trên một nhánh riêng và chạy lại toàn bộ test. Trong
@@ -121,6 +127,11 @@ lúc chờ, có thể ép phiên bản `glob`/`minimatch` đã vá bằng `overr
 ```
 
 Sau đó chạy `npm install && npm audit --omit=dev && npm test` để xác nhận.
+
+Đã triển khai (backend-nodejs): giữ `typeorm@0.3`, thêm `"overrides": { "typeorm": { "glob": "^14.0.8" } }` (glob 14.0.8
+kéo minimatch 11.0.10, đã vá; chỉ áp cho typeorm để không ảnh hưởng jest), cùng `npm audit fix` (cross-spawn):
+`npm audit --omit=dev` → 0 lỗ hổng. Còn 19 lỗ hổng moderate trong devDependency (jest/@nestjs/cli → glob/minimatch cũ),
+chỉ sửa được bằng `--force` (đổi major) nên để Dependabot xử lý.
 
 ### B3. Quét tự động trong CI + Dependabot (sửa A03-4)
 
@@ -154,6 +165,11 @@ updates:
 
 Ngoài ra nên bật **GitHub secret scanning** và **push protection** cho repo.
 
+Đã triển khai: `.github/workflows/security.yml` (push/PR/hằng tuần; `permissions: contents: read`; action ghim theo
+commit SHA) chạy cho backend `npm ci --ignore-scripts` → `npm audit --audit-level=high` → typecheck → test → build, cho frontend
+`pnpm install --frozen-lockfile` → `pnpm audit --audit-level high` → build. `.github/dependabot.yml` cho npm
+(`/backend-nodejs`, `/frontend-reactjs`) và `github-actions`. Secret scanning/push protection phải bật trong cài đặt repo.
+
 ### B4. Cài đặt tái lập, không chạy script lạ (sửa A03-5, A03-6)
 
 ```ini
@@ -167,6 +183,10 @@ Quy ước trong README: luôn dùng `npm ci` (backend) và `pnpm install --froz
 `npm install <gói>` khi **chủ động** thêm gói, và kiểm tra gói trước khi thêm (số lượt tải, người duy trì,
 ngày phát hành gần nhất, có script `postinstall` không) bằng `npm view <gói>` hoặc <https://socket.dev>.
 
+Đã triển khai: `backend-nodejs/.npmrc` (`ignore-scripts`, `save-exact`, `audit-level=high`, `engine-strict`);
+README hướng dẫn `npm ci` / `pnpm install --frozen-lockfile`; lockfile được commit. Frontend: pnpm chỉ chạy build script của gói
+trong `allowBuilds` (`pnpm-workspace.yaml`), `package.json` có `packageManager: pnpm@12.21.0` và `engines.node >=22`.
+
 ### B5. Sinh SBOM (một phần của A03-4)
 
 ```bash
@@ -174,6 +194,9 @@ cd backend-nodejs && npx @cyclonedx/cyclonedx-npm --omit dev --output-file sbom.
 ```
 
 Nộp SBOM kèm mỗi bản phát hành. Có thể dùng `osv-scanner --sbom sbom.cdx.json` để quét lại định kỳ.
+
+Đã triển khai: CI sinh SBOM CycloneDX (`@cyclonedx/cyclonedx-npm@7.0.1` cho backend, `pnpm sbom` cho frontend)
+và lưu thành artifact của workflow.
 
 ### B6. Tự host tài nguyên tĩnh (sửa A03-7)
 
@@ -184,6 +207,10 @@ Tải font về `frontend-reactjs/public/fonts/` và khai báo `@font-face` cụ
 <script src="https://cdn.example/lib.min.js"
         integrity="sha384-<hash>" crossorigin="anonymous"></script>
 ```
+
+Đã triển khai (frontend-reactjs): font Montserrat lấy từ gói `@fontsource/montserrat` (import trong `index.css`),
+ảnh nền chatbot chuyển về `public/patterns/carbon-fibre.png`; CSP trong `vite.config.js` bỏ `fonts.googleapis.com`,
+`fonts.gstatic.com`, `www.transparenttextures.com`. Không còn script nạp từ CDN nên không cần SRI.
 
 ## 6. Cách kiểm chứng sau khi sửa
 

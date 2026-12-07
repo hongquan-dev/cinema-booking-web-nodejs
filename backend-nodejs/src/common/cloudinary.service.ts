@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { v2 as cloudinary, UploadApiResponse } from 'cloudinary';
 import { appConfig } from '../config';
+import { withTimeout } from './timeout';
 
 /**
  * Port of the Cloudinary bean (CloudinaryConfig.java).
@@ -27,19 +28,23 @@ export class CloudinaryService {
     return cloudinary;
   }
 
+  /** OWASP A10-4: both calls are bounded by EXTERNAL_TIMEOUT_MS (SDK timeout + withTimeout as a safety net). */
   upload(bytes: Buffer, options: Record<string, unknown> = {}): Promise<UploadApiResponse> {
-    return new Promise((resolve, reject) => {
-      const stream = this.client().uploader.upload_stream(options, (err, result) => {
+    const ms = appConfig.externalTimeoutMs;
+    const upload = new Promise<UploadApiResponse>((resolve, reject) => {
+      const stream = this.client().uploader.upload_stream({ timeout: ms, ...options }, (err, result) => {
         if (err || !result) reject(new Error(err?.message ?? 'Upload failed'));
         else resolve(result);
       });
       stream.end(bytes);
     });
+    return withTimeout(upload, ms, 'Cloudinary upload');
   }
 
   async destroy(publicId: string, options: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    const ms = appConfig.externalTimeoutMs;
     try {
-      return await this.client().uploader.destroy(publicId, options);
+      return await withTimeout(this.client().uploader.destroy(publicId, { timeout: ms, ...options } as Record<string, unknown>), ms, 'Cloudinary destroy');
     } catch (err: any) {
       throw new Error(err?.message ?? String(err));
     }

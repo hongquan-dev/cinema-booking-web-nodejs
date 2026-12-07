@@ -6,11 +6,6 @@ const bookingApi = {
         return axiosClient.get(url);
     },
 
-    booking: (userId, showtimeId, seatIds, priceStandard, priceVip, priceSweetbox) => {
-        const url = `/api/bookings/book`;
-        return axiosClient.post(url, { userId, showtimeId, seatIds, priceStandard, priceVip, priceSweetbox });
-    },
-
     getAllWithFilter: (date, movieTitle, orderCode, page, size) => {
         const url = `/api/bookings/order`;
         return axiosClient.get(url, { params: { date, movieTitle, orderCode, page, size } });
@@ -21,8 +16,9 @@ const bookingApi = {
         return axiosClient.get(url);
     },
 
-    getUserTickets: (userId, page, size) => {
-        const url = `/api/bookings/my-tickets/${userId}`;
+    // The user comes from the JWT (OWASP A01-6), never from the client
+    getUserTickets: (page, size) => {
+        const url = `/api/bookings/my-tickets`;
         return axiosClient.get(url, { params: { page, size } });
     },
 

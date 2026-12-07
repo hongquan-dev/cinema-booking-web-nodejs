@@ -133,7 +133,7 @@ Dự án này được chia thành hai phần chính (Server web, Client) và m�
 2. **Cài đặt các thư viện cần thiết:**
 
    ```bash
-   pnpm install
+   pnpm install --frozen-lockfile
    ```
    *(Nếu bạn chưa có pnpm, bạn có thể cài bằng lệnh: `npm install -g pnpm`)*
 

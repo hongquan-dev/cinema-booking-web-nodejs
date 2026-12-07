@@ -1,6 +1,7 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import type { Response } from 'express';
 import { map } from 'rxjs/operators';
+import { GENERIC_ERROR_MESSAGE } from './errors';
 
 /**
  * Equivalent of Spring's ResponseEntity. Controllers return one of these and
@@ -37,6 +38,19 @@ export class ResponseEntity<T = unknown> {
 }
 
 /**
+ * OWASP A02-7/A10-11: controllers answer 5xx with e.getMessage() (SQL, Hibernate, driver details). The client only
+ * gets GENERIC_ERROR_MESSAGE in the same shape (string, or the `message` field of the object); the original
+ * message is logged as HTTP_SERVER_ERROR by AuditInterceptor, which runs inside this interceptor.
+ */
+export function safeServerErrorBody(body: unknown): unknown {
+  if (typeof body === 'string') return GENERIC_ERROR_MESSAGE;
+  if (body != null && typeof body === 'object' && !Array.isArray(body) && 'message' in body) {
+    return { ...body, message: GENERIC_ERROR_MESSAGE };
+  }
+  return body;
+}
+
+/**
  * Spring returns 200 for every handler that does not set a status (Nest defaults POST to 201),
  * so non-ResponseEntity results are forced to 200 as well.
  */
@@ -48,7 +62,7 @@ export class ResponseEntityInterceptor implements NestInterceptor {
       map((value) => {
         if (value instanceof ResponseEntity) {
           res.status(value.statusCode);
-          return sendable(res, value.body);
+          return sendable(res, value.statusCode >= 500 ? safeServerErrorBody(value.body) : value.body);
         }
         res.status(200);
         return sendable(res, value);

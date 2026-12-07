@@ -230,6 +230,17 @@ user.refreshToken = null;
 cũ (đã bị thay) được dùng lại, đó là dấu hiệu bị đánh cắp: thu hồi toàn bộ phiên của user đó. Muốn hỗ trợ
 nhiều thiết bị thì tách bảng `refresh_tokens(id, user_id, token_hash, device, expires_at, revoked_at)`.
 
+
+Đã triển khai (backend-nodejs): cột `users.token_version` (migration 003), claim `ver` trong access và refresh token
+(token không có `ver` = 0); `SecurityMiddleware` từ chối token lệch version (401, log `AUTH_TOKEN_INVALID` reason
+`revoked`). Tăng version + xóa `refresh_token_hash` khi: đổi mật khẩu (`/api/users/me/change-password` và
+`/api/admin/users/change-password/{id}`, cả hai qua `UserService.changePassword`), đăng xuất, phát hiện tái sử dụng;
+đăng nhập mới cũng tăng version (vẫn một phiên/user như Java, token phiên cũ bị "thay thế" chứ không bị coi là tái sử dụng).
+`/refresh` xoay vòng: token mới (có `jti` ngẫu nhiên, giữ nguyên `exp`), cập nhật hash bằng compare-and-set; token cũ
+**của phiên hiện tại** dùng lại → thu hồi mọi phiên + log `AUTH_REFRESH_REUSE`. Frontend khóa refresh giữa các tab
+(`navigator.locks`) để hai tab không dùng cùng một token. Chưa làm: bảng `refresh_tokens` nhiều thiết bị; đổi email chưa
+tăng version.
+
 ### B5. Bắt buộc xác thực email (sửa A07-6, A07-8)
 
 ```ts

@@ -141,6 +141,11 @@ const found = await this.userRepository.findOne({ where: { refreshToken: hashTok
 Kết hợp với **xoay vòng refresh token** (mỗi lần refresh cấp token mới, hủy token cũ). Nội dung này nằm ở
 [A07](A07-authentication-failures.md).
 
+Đã triển khai (backend-nodejs): `src/auth/refresh-token.ts` (`hashToken` = SHA-256 hex, so sánh `timingSafeEqual`);
+cột `users.refresh_token_hash` thay cho `refresh_token` (migration `migrations/003-refresh-token-hash.sql`, xóa trắng
+token nguyên văn cũ → mọi người đăng nhập lại một lần). User được tìm theo `sub` của JWT đã kiểm chữ ký rồi so hash.
+Xoay vòng + phát hiện tái sử dụng: xem A07 B4.
+
 ### B3. Chuyển refresh token sang cookie `HttpOnly` (sửa A04-1)
 
 Mục tiêu: JavaScript **không đọc được** refresh token. Access token giữ trong bộ nhớ (biến JS), không ghi
@@ -185,6 +190,16 @@ axiosClient.interceptors.request.use((cfg) => {
 
 Cách này vẫn cần chống XSS (A05) và CSP (A02): XSS vẫn **dùng** được phiên trong lúc nạn nhân mở trang,
 nhưng không **mang token đi** dùng ở nơi khác được nữa.
+
+
+Đã triển khai: cookie `refresh_token` `HttpOnly; SameSite=Strict` (env `REFRESH_COOKIE_SAMESITE`, chỉ `strict|lax`);
+`Path=/api/auth`; `Secure` theo `REFRESH_COOKIE_SECURE` (bỏ trống = bật khi `NODE_ENV=production`); `maxAge` = thời hạn
+còn lại của token. Không dùng `cookie-parser` (đọc header `Cookie` trong `readRefreshCookie`). Login trả `refreshToken: null`
+trong JSON; `/refresh` chỉ đọc cookie (bỏ body). CORS `credentials: true` chỉ cho các origin chính xác của `CORS_ORIGINS`.
+CSRF: SameSite=Strict + Path hẹp + kiểm tra `Origin` (phải thuộc `CORS_ORIGINS` nếu có) ở `/refresh` và `/logout` → 403;
+không thêm CSRF token. Frontend: `axiosClient` `withCredentials`, không còn `localStorage.refreshToken`. Access token
+**vẫn** nằm trong `localStorage` (nhiều trang đọc trực tiếp) nhưng chỉ sống 3 phút và bị thu hồi được (A07 B4) — chuyển
+hẳn vào bộ nhớ là việc còn lại.
 
 ### B4. Không bao giờ để entity lộ trường bí mật (sửa A04-5)
 

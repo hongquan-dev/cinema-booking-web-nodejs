@@ -42,7 +42,7 @@ const ChatBot = () => {
         }
 
         try {
-            const res = await chatBotApi.getChatHistory(userId, currentLimit);
+            const res = await chatBotApi.getChatHistory(currentLimit);
             if (res && res.messages) {
                 const formattedMessages = res.messages.map(msg => ({
                     role: msg.role === 'model' ? 'bot' : msg.role,
@@ -99,7 +99,7 @@ const ChatBot = () => {
 
         setIsTyping(true);
         try {
-            const res = await chatBotApi.askChatbot(userId, userMessage);
+            const res = await chatBotApi.askChatbot(userMessage);
             if (res && res.reply) {
                 setMessages(prev => [...prev, { role: 'bot', text: res.reply }]);
             }
@@ -209,7 +209,7 @@ const ChatBot = () => {
                         <div
                             ref={scrollRef}
                             onScroll={handleScroll}
-                            className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')]"
+                            className="flex-1 overflow-y-auto p-4 space-y-4 custom-scrollbar bg-[url('/patterns/carbon-fibre.png')]"
                         >
                             {fetchingMore && (
                                 <div className="flex justify-center py-2">

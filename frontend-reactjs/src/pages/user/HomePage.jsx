@@ -51,12 +51,11 @@ const HomePage = () => {
 
     useEffect(() => {
         const autoLogIn = async () => {
-            const refreshToken = localStorage.getItem('refreshToken');
-
-            if (!refreshToken) return;
+            // the refresh token is an HttpOnly cookie (OWASP A04-1): only try when a session was opened here
+            if (!localStorage.getItem('role')) return;
 
             try {
-                const response = await authApi.refresh(refreshToken);
+                const response = await authApi.refresh();
 
                 // Save new access token
                 localStorage.setItem('accessToken', response.accessToken);
@@ -69,7 +68,8 @@ const HomePage = () => {
                 }
             }
             catch (error) {
-                localStorage.clear();
+                // only a rejected refresh cookie ends the session; network/server errors keep it
+                if (error.response?.status === 401) localStorage.clear();
             }
         }
 

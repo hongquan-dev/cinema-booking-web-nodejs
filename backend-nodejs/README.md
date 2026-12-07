@@ -15,7 +15,7 @@ không phải đăng nhập lại.
 ## Cài đặt & chạy
 ```bash
 cd backend-nodejs
-npm install
+npm ci                    # cài đúng theo package-lock.json; .npmrc chặn script cài đặt (ignore-scripts)
 cp .env.example .env      # rồi điền giá trị thật (đã có sẵn .env cho máy local)
 npm run start:dev         # dev, tự reload  -> http://localhost:8082
 # hoặc

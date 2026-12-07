@@ -119,6 +119,11 @@ app.use(
 Lưu ý: trang HTML xác thực email (`GET /api/admin/users/verify`) có CSS nội tuyến. Route này cần CSP riêng
 `style-src 'unsafe-inline'`, hoặc chuyển trang đó sang frontend.
 
+Đã triển khai (backend-nodejs): `helmet(buildHelmetOptions())` trong `main.ts` (đăng ký đầu tiên nên cả 413/429/lỗi
+cũng có header), cấu hình ở `src/common/http-security.ts`: CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none';
+form-action 'none'`, HSTS 1 năm + includeSubDomains, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CORP `same-site`.
+Trang `GET /api/admin/users/verify` gửi CSP riêng `VERIFY_PAGE_CSP` (chỉ cho CSS nội tuyến, không script).
+
 ### B2. CSP cho frontend (sửa A02-2, A02-10)
 
 CSP nên gửi qua header của web server phục vụ file build (Nginx). Ví dụ:
@@ -139,6 +144,12 @@ Nếu chưa có Nginx (đang chạy `vite preview`), có thể đặt tạm th�
 ```
 
 Nên tải ảnh nền chatbot về thư mục `public/` thay vì gọi `transparenttextures.com`.
+
+Đã triển khai (frontend-reactjs): `vite.config.js` chèn thẻ meta CSP vào `dist/index.html` khi build (không áp dụng
+cho dev server vì React Fast Refresh cần script nội tuyến) và gửi header CSP (thêm `frame-ancestors 'none'`),
+`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` cho `vite preview`. `connect-src` lấy origin từ `VITE_API_URL`;
+cho phép `res.cloudinary.com`, `blob:` (xem trước ảnh), iframe Google Maps. Font và ảnh nền chatbot đã tự host
+(A03-7), nên CSP không còn Google Fonts hay `www.transparenttextures.com` (A02-10 đã xử lý).
 
 ### B3. Cấu hình theo môi trường cho CORS và URL (sửa A02-3, A02-4)
 
@@ -161,6 +172,10 @@ app.enableCors({
 Khi triển khai: đặt backend sau reverse proxy có TLS (Nginx/Caddy), `VITE_API_URL=https://...`, bật HSTS
 và gọi `app.set('trust proxy', 1)` để IP thật được đọc đúng (cần cho rate limit, xem A07).
 
+Đã triển khai (backend-nodejs): `CORS_ORIGINS` (danh sách origin chính xác, mặc định `http://localhost:5173`;
+`*`, `null`, wildcard hoặc có path → lỗi khi khởi động), `credentials: true` từ A04-1 (cookie refresh token HttpOnly), chỉ header `Authorization`/`Content-Type`,
+`maxAge: 600` (`parseCorsOrigins`/`buildCorsOptions`). TLS/HSTS thực tế vẫn phụ thuộc reverse proxy khi triển khai.
+
 ### B4. Giới hạn kích thước và số lượng (sửa A02-5, A02-6)
 
 ```ts
@@ -176,6 +191,10 @@ const formParser = urlencoded({ extended: false, limit: '100kb' });
 }))
 ```
 
+Đã triển khai (backend-nodejs): `BODY_LIMIT` (mặc định `100kb`, `parseBodyLimit`) cho JSON/urlencoded, vượt → 413;
+upload avatar `avatarUploadOptions`: 1 file, 5 field, `MAX_FILE_SIZE_MB`; upload phim/bài viết `MULTIPART_LIMITS`: tối đa
+2 file (phần JSON + ảnh), 10 field. Vượt số file/field → 400 (multer qua Nest), file quá lớn → 413.
+
 ### B5. Thông báo lỗi chung cho client (sửa A02-7)
 
 Thay `'System error: ' + messageOf(e)` bằng thông báo cố định, và ghi chi tiết vào log phía server:
@@ -190,6 +209,10 @@ Thay `'System error: ' + messageOf(e)` bằng thông báo cố định, và ghi 
 
 Cách tổng quát hơn (một exception filter cho toàn hệ thống) được trình bày ở
 [A10](A10-mishandling-exceptional-conditions.md).
+
+Đã triển khai (backend-nodejs): mọi phản hồi 5xx chỉ mang thông điệp chung (`safeServerErrorBody` trong
+`response-entity.ts`, lỗi không bắt → `SpringErrorFilter`), chi tiết nằm trong log `HTTP_SERVER_ERROR`;
+`payment/create-url` ném lỗi không lường trước ra filter (500) thay vì `400 'System error: …'`.
 
 ### B6. Tách không gian route công khai (sửa A02-8)
 

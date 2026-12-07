@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { messageOf } from '../../../common/errors';
+import { securityLog } from '../../../common/security-log';
 import { appConfig } from '../../../config';
 import { User } from '../../../entities/user.entity';
 import { isNullOrBlank, requireId } from '../common/java-compat';
@@ -21,6 +22,8 @@ async function restTemplateMap(res: Response): Promise<Record<string, unknown> |
   }
   return parsed;
 }
+
+export const CHATBOT_UNAVAILABLE = 'Trợ lý ảo tạm thời không khả dụng';
 
 /** Port of services/user/ChatBotService.java (proxy to the Python AI service at app.pythonAI.url). */
 @Injectable()
@@ -44,6 +47,7 @@ export class ChatBotService {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json, application/*+json' },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(appConfig.externalTimeoutMs), // OWASP A10-4
         }),
       );
 
@@ -52,7 +56,8 @@ export class ChatBotService {
         if (reply != null && typeof reply !== 'string') throw new Error('ClassCastException'); // (String) cast
         return reply as string | null;
       }
-    } catch {
+    } catch (e) {
+      securityLog('EXTERNAL_SERVICE_ERROR', { outcome: 'error', service: 'chatbot', action: 'chat', error: messageOf(e) });
       return 'Hệ thống đang bận một chút, bạn thử lại sau nhé';
     }
     return 'Xin lỗi, tôi không thể xử lý yêu cầu lúc này';
@@ -64,9 +69,16 @@ export class ChatBotService {
       if (!user) throw new Error('User không tồn tại');
 
       const historyUrl = appConfig.pythonAiUrl + '/api/chat-history/' + userId + '?limit=' + limit;
-      return await restTemplateMap(await fetch(historyUrl, { headers: { Accept: 'application/json, application/*+json' } }));
+      return await restTemplateMap(
+        await fetch(historyUrl, {
+          headers: { Accept: 'application/json, application/*+json' },
+          signal: AbortSignal.timeout(appConfig.externalTimeoutMs), // OWASP A10-4
+        }),
+      );
     } catch (e) {
-      throw new Error('Không thể lấy lịch sử chat: ' + messageOf(e));
+      // OWASP A10-2 (deviates from Java, where it ended as 401): 503 with a fixed message, details only in the log
+      securityLog('EXTERNAL_SERVICE_ERROR', { outcome: 'error', service: 'chatbot', action: 'history', error: messageOf(e) });
+      throw new ServiceUnavailableException(CHATBOT_UNAVAILABLE);
     }
   }
 }
