@@ -1,6 +1,7 @@
 # Triển khai production (mẫu)
 
-Thư mục này chỉ chứa **mẫu**: `nginx.conf.example` (reverse proxy TLS trước SPA và API). Không có gì ở đây
+Thư mục này chỉ chứa **mẫu**: `nginx.conf.example` (reverse proxy TLS trước SPA và API) và `Caddyfile.example`
+(HTTPS trước cả stack Docker). Không có gì ở đây
 được áp dụng tự động.
 
 ## Sơ đồ
@@ -25,6 +26,19 @@ Internet --HTTPS--> nginx :443 --+-- /            -> frontend-reactjs/dist (tĩn
    chặn hết và đơn không bao giờ được xác nhận). `nginx -t && systemctl reload nginx`.
 5. Ở cổng merchant VNPay, đặt IPN URL = `https://cinema.example/api/payment/vnpay-ipn`.
 6. Kiểm tra nhanh: `BASE_URL=https://cinema.example scripts/owasp-smoke.sh` (xem đầu script).
+
+## Cách khác: cả stack Docker sau Caddy (HTTPS tự động)
+
+Khi chạy bằng `docker compose` ở gốc repo, chỉ cần một Caddy trên máy chủ làm cổng vào :80/:443:
+
+1. DNS: bản ghi A `@` và `www` -> IP máy chủ (không bật proxy/"bảo vệ" của nhà đăng ký, Let's Encrypt cần gọi thẳng :80).
+2. `.env` gốc: `APP_URL=https://cinema.example`, `WEB_PORT=127.0.0.1:8080` (container `web` chỉ nghe loopback: cổng
+   Docker mở bỏ qua ufw), `VITE_ALLOW_INSECURE_API=` (trống), `REFRESH_COOKIE_SECURE=true`;
+   `docker compose up -d --build web backend`.
+3. Cài Caddy (gói apt chính thức), chép `Caddyfile.example` vào `/etc/caddy/Caddyfile`, thay tên miền / IP,
+   `systemctl reload caddy`. Caddy tự xin và gia hạn chứng chỉ.
+4. URL ảnh cũ trong DB (`users.avatar`, `movies.poster_url`, `posts.thumbnail_url`) vẫn mang origin cũ: đổi bằng
+   `UPDATE ... SET col = replace(col, '<origin cũ>/', 'https://cinema.example/')`.
 
 ## Biến môi trường backend bắt buộc khi production
 
