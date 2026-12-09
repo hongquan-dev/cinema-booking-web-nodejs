@@ -4,6 +4,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from app.db.database import engine
 from deep_translator import GoogleTranslator
+from app.services.translation import to_english
 import re
 
 class RecommendByMood:
@@ -95,9 +96,9 @@ class RecommendByMood:
         self.tfidf_matrix = self.vectorizer.fit_transform(self.df['ai_soup'])
         print(f"--- AI Mood Engine: Emotional Intelligence Deployed ---")
 
-    def recommend_by_mood(self, user_input_vi, top_n=5):
+    def recommend_by_mood(self, user_input_vi, top_n=5, user_input_en=None):
         try:
-            user_input_en = self.translator.translate(user_input_vi)
+            user_input_en = to_english(user_input_vi, user_input_en)
             user_input_vi_lower = user_input_vi.lower()
             
             detected_moods = []

@@ -67,6 +67,7 @@ services:
       DB_USER: chatbot
       DB_PASSWORD: ${CHATBOT_DB_PASSWORD:-chatbot_local_pw}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-} # empty -> chat answers fail until a key is set
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     depends_on:
       postgres:
         condition: service_healthy

@@ -21,7 +21,7 @@ class AIService:
         ]
 
         self.model = genai.GenerativeModel(
-            model_name="gemini-3.1-flash-lite-preview",
+            model_name=Config.GEMINI_MODEL,
             tools=tools,
             system_instruction=(
                 "BẠN PHẢI SỬ DỤNG CÁC CÔNG CỤ DƯỚI ĐÂY ĐỂ LẤY DANH SÁCH PHIM. KHÔNG ĐƯỢC TỰ BỊA RA PHIM.\n"
@@ -34,28 +34,30 @@ class AIService:
             )
         )
 
-    def get_recommendations_by_description(self, description: str):
+    def get_recommendations_by_description(self, description: str, description_en: str = ""):
         """
         Gợi ý phim dựa trên mô tả nội dung hoặc cốt truyện.
         Args:
-            description: Mô tả nội dung phim người dùng muốn tìm (ví dụ: 'phim hành động kịch tính', 'phim tình cảm lãng mạn').
+            description: Mô tả nội dung phim người dùng muốn tìm, giữ nguyên tiếng Việt (ví dụ: 'phim hành động kịch tính', 'phim tình cảm lãng mạn').
+            description_en: Bản dịch tiếng Anh của description (ví dụ: 'thrilling action movie'). Luôn điền.
         """
         print(f"\n{'='*50}\nAI DANG GOI HAM: get_recommendations_by_description\nTham so (description): '{description}'\n{'='*50}\n")
         try:
-            result = self.recommender_description.recommend(description, top_n=5)
+            result = self.recommender_description.recommend(description, top_n=5, user_input_en=description_en)
             return self._format_results(result)
         except Exception as e:
             return {"error": str(e)}
 
-    def get_recommendations_by_mood(self, mood_description: str):
+    def get_recommendations_by_mood(self, mood_description: str, mood_description_en: str = ""):
         """
         Gợi ý phim dựa trên tâm trạng hoặc cảm xúc của người dùng.
         Args:
-            mood_description: Mô tả tâm trạng hiện tại (ví dụ: 'vui vẻ', 'buồn', 'căng thẳng', 'thất tình').
+            mood_description: Mô tả tâm trạng hiện tại, giữ nguyên tiếng Việt (ví dụ: 'vui vẻ', 'buồn', 'căng thẳng', 'thất tình').
+            mood_description_en: Bản dịch tiếng Anh của mood_description (ví dụ: 'sad, need cheering up'). Luôn điền.
         """
         print(f"\n{'='*50}\nAI DANG GOI HAM: get_recommendations_by_mood\nTham so (mood_description): '{mood_description}'\n{'='*50}\n")
         try:
-            result = self.recommender_mood.recommend_by_mood(mood_description, top_n=5)
+            result = self.recommender_mood.recommend_by_mood(mood_description, top_n=5, user_input_en=mood_description_en)
             return self._format_results(result)
         except Exception as e:
             return {"error": str(e)}

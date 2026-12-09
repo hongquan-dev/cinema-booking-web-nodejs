@@ -4,6 +4,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 from app.db.database import engine
 from deep_translator import GoogleTranslator
+from app.services.translation import to_english
 import re
 
 class RecommendByDescription:
@@ -44,9 +45,9 @@ class RecommendByDescription:
             print(f"Translation Error: {e}")
             return text
 
-    def recommend(self, user_input_vi, top_n=5):
+    def recommend(self, user_input_vi, top_n=5, user_input_en=None):
         try:
-            user_input_en = self.translator.translate(user_input_vi)
+            user_input_en = to_english(user_input_vi, user_input_en)
             query_clean = self.clean_text(user_input_en)
 
             user_vec_sparse = self.vectorizer.transform([query_clean])
