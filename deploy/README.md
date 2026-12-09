@@ -62,8 +62,9 @@ Các bí mật (`JWT_SECRET`, `DB_PASSWORD`, `VNPAY_HASH_SECRET`, `MFA_ENCRYPTIO
 ## Lưu ảnh (MinIO)
 
 Ảnh (poster phim, thumbnail bài viết, avatar) lưu trên MinIO tự host, không còn dùng Cloudinary.
-1. Chạy MinIO: `cd backend-nodejs && docker compose -f docker-compose.minio.yml up -d` (đọc root user/password từ
-   `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` trong `.env`; dữ liệu ở volume `minio-data` — nhớ đưa vào backup).
+1. Chạy MinIO: service `minio` trong `docker-compose.yml` ở gốc repo (root user/password = `MINIO_ACCESS_KEY`/
+   `MINIO_SECRET_KEY` trong `.env` gốc; dữ liệu ở volume `minio-data` — nhớ đưa vào backup). Nếu chạy cả stack
+   bằng Docker thì container `web` đã proxy sẵn `/media/`; khối nginx dưới đây dành cho Nginx trên host.
 2. Production nên tách user cho app thay vì dùng root: vào console (`ssh -L 9011:127.0.0.1:9011 server`, mở
    http://localhost:9011), tạo bucket `cinema-images` với Access Policy chỉ-đọc công khai (anonymous `download`),
    tạo user có quyền `s3:PutObject`/`s3:DeleteObject` trên `cinema-images/*`, rồi đặt user đó vào

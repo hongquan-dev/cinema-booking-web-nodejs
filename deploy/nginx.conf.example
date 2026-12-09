@@ -94,7 +94,7 @@ server {
     # ---- Ảnh: MinIO (backend-nodejs lưu poster/thumbnail/avatar, thay Cloudinary) ----
     # MINIO_PUBLIC_URL=https://cinema.example/media  -> ảnh cùng origin, CSP img-src 'self' là đủ.
     # Chỉ cho đọc object (GET/HEAD, không query string): không lộ S3 API (ghi/xóa/liệt kê) ra Internet.
-    # MinIO chạy bằng backend-nodejs/docker-compose.minio.yml (chỉ nghe 127.0.0.1:9010).
+    # MinIO: service "minio" của docker-compose.yml ở gốc repo (chỉ nghe 127.0.0.1:9010).
     location /media/ {
         limit_except GET { deny all; }          # GET bao gồm HEAD
         if ($args) { return 404; }

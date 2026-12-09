@@ -81,7 +81,7 @@ describe('StorageService (unit)', () => {
   });
 });
 
-/** Against a real MinIO: STORAGE_IT=1 npx jest storage.service (after `docker compose -f docker-compose.minio.yml up -d`). */
+/** Against a real MinIO: STORAGE_IT=1 npx jest storage.service (after `docker compose up -d minio` in the repo root). */
 (process.env.STORAGE_IT === '1' ? describe : describe.skip)('StorageService (MinIO integration)', () => {
   // jest gives tests a copy of process.env, so .env is parsed and copied in by hand
   beforeAll(() => Object.assign(process.env, parseEnv(readFileSync('.env', 'utf8'))));

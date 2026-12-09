@@ -4,6 +4,23 @@
 
 Welcome to the **Cinema Booking System Integrated with AI Chatbot**! This is a full-stack web application designed for managing and booking movie tickets, integrated with an intelligent AI Chatbot system using Python to support customers and recommend movies based on user preferences.
 
+## 🐳 Quick start with Docker
+
+```bash
+git clone <repo-url> && cd cinema-ticket-booking-web
+docker compose up -d --build
+```
+Open http://localhost:8080 and log in as `admin` / `Admin@123456`. That's all: PostgreSQL (schema + admin account),
+MinIO (images), the NestJS backend, the AI chatbot and the frontend all start in containers.
+
+- Configuration (optional): `cp .env.example .env` — Gemini API key, VNPay, mail, passwords, public URL.
+- Hot reload for development: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` → http://localhost:5173
+- Reset all data: `docker compose down -v`
+- The AI chatbot needs `GEMINI_API_KEY`; without it the chat answers "temporarily unavailable".
+
+> **Note:** the active backend is `backend-nodejs/` (NestJS). `backend-spring-boot/` is deprecated and kept for reference only;
+> images are stored on MinIO instead of Cloudinary. The sections below describe the original Java setup.
+
 ## 🏗️ Technologies Used
 
 This project is divided into two main parts (Web server, Client) and an AI server:

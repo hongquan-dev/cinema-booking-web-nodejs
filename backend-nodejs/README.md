@@ -50,7 +50,7 @@ Poster phim (`moviePosters/`), thumbnail bài viết (`postThumbnails/`), avatar
 (S3-compatible) qua `src/common/storage.service.ts` — client S3 tự viết (ký SigV4, không SDK: gói `minio`
 kéo theo phụ thuộc có lỗ hổng high làm fail `npm audit` trong CI).
 ```bash
-docker compose -f docker-compose.minio.yml up -d      # S3 API :9010, console :9011 (chỉ 127.0.0.1)
+docker compose up -d minio                            # (ở gốc repo) S3 API :9010, console :9011 (chỉ 127.0.0.1)
 STORAGE_IT=1 npx jest storage.service                 # test tích hợp với MinIO thật
 ```
 Object có key `<folder>/<uuid>.<ext>`, URL lưu trong DB là `${MINIO_PUBLIC_URL}/<key>`; bucket được tự tạo

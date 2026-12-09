@@ -1,0 +1,133 @@
+# Cinema booking - full stack in Docker.
+#
+#   docker compose up -d --build        -> http://localhost:8080   (admin: see ADMIN_* below / .env.example)
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build   -> hot reload, http://localhost:5173
+#
+# Every variable has a local default, so no .env is needed to start. To change values (Gemini key, VNPay, mail,
+# passwords...): cp .env.example .env and edit. The database is initialised only on the FIRST start
+# (docker/postgres/init); `docker compose down -v` wipes all data volumes to start over.
+#
+# Services: web (Nginx + built frontend, proxies /api and /media) -> backend (NestJS) -> postgres, minio, chatbot.
+# Published: web (8080). For debugging, only on 127.0.0.1: postgres 5434, MinIO API 9010 / console 9011.
+# backend-spring-boot is no longer used and is not part of this stack.
+
+x-db-passwords: &db-passwords
+  CINEMA_APP_DB_PASSWORD: ${CINEMA_APP_DB_PASSWORD:-cinema_app_local_pw}
+  CHATBOT_DB_PASSWORD: ${CHATBOT_DB_PASSWORD:-chatbot_local_pw}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      <<: *db-passwords
+      POSTGRES_DB: cinema_booking_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_local_pw}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@cinema.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123456}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./backend-nodejs/migrations:/cinema/migrations:ro
+      - ./backend-nodejs/scripts/db:/cinema/scripts:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cinema_booking_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: bitnamilegacy/minio:2025.5.24-debian-12-r5 # official minio/minio images are no longer on Docker Hub
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-cinema-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-cinema_minio_local_pw}
+    volumes:
+      - minio-data:/bitnami/minio/data
+    ports:
+      - "127.0.0.1:9010:9000" # S3 API
+      - "127.0.0.1:9011:9001" # console
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  chatbot:
+    build: ./chatbot-python
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: movie_rec_service_db
+      DB_USER: chatbot
+      DB_PASSWORD: ${CHATBOT_DB_PASSWORD:-chatbot_local_pw}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-} # empty -> chat answers fail until a key is set
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  backend:
+    build:
+      context: ./backend-nodejs
+      target: prod
+    restart: unless-stopped
+    environment:
+      PORT: "8082"
+      APP_BACKEND_URL: ${APP_URL:-http://localhost:8080}
+      APP_PYTHON_AI_URL: http://chatbot:8000
+      CORS_ORIGINS: ${APP_URL:-http://localhost:8080},http://localhost:5173
+      TRUST_PROXY: "1"
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false} # true once served over https
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      # empty -> generated on first start and kept in the backend-secrets volume (docker-entrypoint.sh)
+      JWT_SECRET: ${JWT_SECRET:-}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
+      ADMIN_MFA_REQUIRED: ${ADMIN_MFA_REQUIRED:-false}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: cinema_booking_db
+      DB_USERNAME: cinema_app # least-privilege role created by docker/postgres/init/03-cinema-app-role.sh
+      DB_PASSWORD: ${CINEMA_APP_DB_PASSWORD:-cinema_app_local_pw}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-cinema-minio}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-cinema_minio_local_pw}
+      MINIO_BUCKET: cinema-images # also hard-coded in frontend-reactjs/nginx.docker.conf (/media/)
+      MINIO_PUBLIC_URL: ${APP_URL:-http://localhost:8080}/media
+      VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-TODO_TMN_CODE}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-TODO_HASH_SECRET}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8080/payment-result}
+      MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    volumes:
+      - backend-secrets:/secrets
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend-reactjs
+      target: prod
+      args:
+        VITE_API_URL: ${APP_URL:-http://localhost:8080}
+        VITE_ALLOW_INSECURE_API: ${VITE_ALLOW_INSECURE_API:-}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  postgres-data:
+  minio-data:
+  backend-secrets:

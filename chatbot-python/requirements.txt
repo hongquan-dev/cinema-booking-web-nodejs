@@ -1,0 +1,12 @@
+# Direct dependencies (exact versions; full set incl. transitive ones in requirements.lock.txt)
+fastapi==0.166.0
+uvicorn==0.56.0
+pydantic==2.14.4
+google-generativeai==0.8.6
+deep-translator==1.11.4
+pandas==3.1.2
+numpy==2.5.5
+scikit-learn==1.9.1
+SQLAlchemy==2.0.59  # 2.1 defaults postgresql:// to psycopg 3; the code uses psycopg2
+psycopg2-binary==2.9.13
+python-dotenv==1.2.4

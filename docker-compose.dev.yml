@@ -1,0 +1,42 @@
+# Development override: hot reload for backend, frontend and chatbot (source folders are mounted).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+#
+#   http://localhost:5173  Vite dev server (edit frontend-reactjs/src -> instant reload)
+#   http://localhost:8080  Nginx "web" still serves /api and /media (the dev frontend calls the API through it)
+#   backend: nest start --watch on backend-nodejs/src, debug port 127.0.0.1:8082
+#   chatbot: uvicorn --reload on chatbot-python/app, 127.0.0.1:8000
+# Dependencies live in the images: after changing package.json / requirements, add --build again.
+services:
+  backend:
+    image: cinema-ticket-booking-web-backend-dev # separate tag: do not overwrite the prod image
+    build:
+      target: dev
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./backend-nodejs/src:/app/src
+    ports:
+      - "127.0.0.1:8082:8082"
+
+  chatbot:
+    command: ["--reload"]
+    volumes:
+      - ./chatbot-python/app:/app/app
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend-reactjs
+      target: dev
+    environment:
+      VITE_API_URL: ${APP_URL:-http://localhost:8080}
+    volumes:
+      - ./frontend-reactjs/src:/app/src
+      - ./frontend-reactjs/public:/app/public
+      - ./frontend-reactjs/index.html:/app/index.html
+    depends_on:
+      - web
+    ports:
+      - "5173:5173"

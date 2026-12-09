@@ -4,6 +4,23 @@
 
 Chào mừng bạn đến với **Hệ thống Đặt vé Xem phim tích hợp AI Chatbot (Cinema Booking System)**! Đây là một ứng dụng web full-stack được thiết kế để quản lý và đặt vé xem phim, tích hợp hệ thống AI Chatbot thông minh sử dụng Python nhằm hỗ trợ khách hàng và gợi ý phim dựa trên sở thích người dùng.
 
+## 🐳 Chạy nhanh bằng Docker
+
+```bash
+git clone <repo-url> && cd cinema-ticket-booking-web
+docker compose up -d --build
+```
+Mở http://localhost:8080, đăng nhập `admin` / `Admin@123456`. Vậy là xong: PostgreSQL (schema + tài khoản admin),
+MinIO (lưu ảnh), backend NestJS, chatbot AI và frontend đều chạy trong container.
+
+- Cấu hình (không bắt buộc): `cp .env.example .env` — Gemini API key, VNPay, mail, mật khẩu, URL công khai.
+- Dev có hot reload: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` → http://localhost:5173
+- Xóa toàn bộ dữ liệu, chạy lại từ đầu: `docker compose down -v`
+- Chatbot AI cần `GEMINI_API_KEY`; chưa có key thì chatbot báo "tạm thời không khả dụng".
+
+> **Lưu ý:** backend đang dùng là `backend-nodejs/` (NestJS). `backend-spring-boot/` đã ngừng sử dụng, chỉ giữ để tham khảo;
+> ảnh lưu trên MinIO thay cho Cloudinary. Các mục bên dưới mô tả cách cài đặt bản Java cũ.
+
 ## 🏗️ Công nghệ sử dụng
 
 Dự án này được chia thành hai phần chính (Server web, Client) và một server AI:
