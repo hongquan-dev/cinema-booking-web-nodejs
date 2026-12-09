@@ -11,6 +11,8 @@ import defaultAvatar from '../../../assets/default_avatar.jpg';
 import SelectInput from '../../../components/admin/input/SelectInput';
 import useNotification from '../../../hooks/useNotification';
 import useConfirm from '../../../hooks/useConfirm';
+import { AVATAR_ACCEPT, avatarFileError } from '../../../utils/avatarFile';
+import { getErrorMessage } from '../../../utils/errorMessage';
 
 export default function UserInformation() {
     const breadcrumbPaths = ["Quản lí người dùng", "Danh sách người dùng", "Chi tiết người dùng"];
@@ -107,8 +109,10 @@ export default function UserInformation() {
         const file = e.target.files[0];
         if (!file) return;
 
-        if (!file.type.startsWith('image/')) {
-            notify('Lỗi!', 'Vui lòng chọn tệp hình ảnh!', 'error');
+        const fileError = avatarFileError(file);
+        if (fileError) {
+            notify('Lỗi!', fileError, 'error');
+            e.target.value = '';
             return;
         }
 
@@ -135,7 +139,7 @@ export default function UserInformation() {
             }
         } catch (error) {
             console.error("Failed to update avatar:", error);
-            await notify('Lỗi!', 'Có lỗi xảy ra khi cập nhật ảnh đại diện', 'error');
+            await notify('Lỗi!', getErrorMessage(error, 'Có lỗi xảy ra khi cập nhật ảnh đại diện'), 'error');
         } finally {
             setLoading(false);
             if (fileInputRef.current) fileInputRef.current.value = '';
@@ -346,7 +350,7 @@ export default function UserInformation() {
                                         type="file"
                                         ref={fileInputRef}
                                         className="hidden"
-                                        accept="image/*"
+                                        accept={AVATAR_ACCEPT}
                                         onChange={handleAvatarChange}
                                     />
 

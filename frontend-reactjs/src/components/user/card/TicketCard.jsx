@@ -1,5 +1,6 @@
 import { CalendarClock, MapPin, MonitorPlay, CreditCard } from 'lucide-react';
-import { TicketStatusLabels } from '../../../enums/ticketStatus';
+import { TicketStatus, TicketStatusLabels } from '../../../enums/ticketStatus';
+import PaymentCountdown from '../common/PaymentCountdown';
 import { SeatType } from '../../../enums/ticketPriceEnums';
 
 const TicketCard = ({ ticket, onClick, getStatusStyle }) => {
@@ -17,9 +18,14 @@ const TicketCard = ({ ticket, onClick, getStatusStyle }) => {
                                 Mã đơn hàng: <span className="text-white font-mono bg-gray-800 px-2 py-0.5 rounded text-xs ml-1">{ticket.id}</span>
                             </p>
                         </div>
-                        <span className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${getStatusStyle(ticket.status)} whitespace-nowrap`}>
-                            {TicketStatusLabels[ticket.status] || ticket.status}
-                        </span>
+                        <div className="flex flex-col items-end gap-1.5">
+                            <span className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${getStatusStyle(ticket.status)} whitespace-nowrap`}>
+                                {TicketStatusLabels[ticket.status] || ticket.status}
+                            </span>
+                            {ticket.status === TicketStatus.PENDING && (
+                                <PaymentCountdown expiresAt={ticket.paymentExpiresAt} className="text-xs" />
+                            )}
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4 bg-[#141d26] p-4 rounded-lg">
@@ -43,9 +49,19 @@ const TicketCard = ({ ticket, onClick, getStatusStyle }) => {
                         <div className="flex flex-col">
                             <div className="flex items-center gap-1.5 mb-1.5">
                                 <MapPin className="w-4 h-4 text-[#f34444]" />
-                                <p className="text-gray-400 text-xs font-medium">Ghế ngồi</p>
+                                <p className="text-gray-400 text-xs font-medium">Ghế ngồi ({ticket.tickets.length} vé)</p>
                             </div>
-                            <p className="font-semibold text-sm md:text-base mt-auto mb-auto">{ticket.seats} - {SeatType[ticket.seatType]?.label}</p>
+                            <div className="flex flex-wrap gap-1.5 mt-auto mb-auto">
+                                {ticket.tickets.map(t => (
+                                    <span
+                                        key={t.seatNumber}
+                                        title={SeatType[t.seatType]?.label || t.seatType}
+                                        className="font-semibold text-xs md:text-sm bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5"
+                                    >
+                                        {t.seatNumber}
+                                    </span>
+                                ))}
+                            </div>
                         </div>
 
                         <div className="flex flex-col">

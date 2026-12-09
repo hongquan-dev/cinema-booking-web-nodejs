@@ -52,9 +52,10 @@ export class BookingController {
       return ResponseEntity.notFound(response);
     }
     try {
-      const result = await this.bookingService.getTicketsByUserId(userId, page, size);
+      // NOT IN JAVA: one entry per order (seats booked together), see BookingService.getOrdersByUserId
+      const result = await this.bookingService.getOrdersByUserId(userId, page, size);
       response.message = 'Fetched user ticket history successfully';
-      response.tickets = result.getContent();
+      response.orders = result.getContent();
       response.currentPage = result.getNumber() + 1;
       response.totalItems = result.getTotalElements();
       response.totalPages = result.getTotalPages();

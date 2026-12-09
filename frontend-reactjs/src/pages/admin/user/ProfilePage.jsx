@@ -13,6 +13,7 @@ import { ERROR_CODE_MESSAGES } from '../../../utils/errorMessage';
 import { applyServerUser } from '../../../auth/session';
 import { getSession } from '../../../auth/sessionStore';
 import { getErrorMessage } from '../../../utils/errorMessage';
+import { AVATAR_ACCEPT, avatarFileError } from '../../../utils/avatarFile';
 
 const ProfilePage = () => {
     const [formData, setFormData] = useState({
@@ -109,6 +110,12 @@ const ProfilePage = () => {
 
         e.target.value = '';
 
+        const fileError = avatarFileError(file);
+        if (fileError) {
+            notify("Thất bại", fileError, "error");
+            return;
+        }
+
         // Confirm update avatar
         const isConfirmed = await confirm(
             "Xác nhận cập nhật",
@@ -120,7 +127,7 @@ const ProfilePage = () => {
 
         try {
             setLoading(true);
-            const response = await userApi.updateMyAvatar(file);
+            await userApi.updateMyAvatar(file);
 
             const profileRes = await userApi.getMyProfile();
             setFormData(prev => ({
@@ -131,7 +138,7 @@ const ProfilePage = () => {
             notify("Thành công", "Cập nhật ảnh đại diện thành công", "success");
         } catch (err) {
             console.error("Error when updating avatar:", err);
-            notify("Thất bại", "Không thể cập nhật ảnh đại diện. Vui lòng thử lại.", "error");
+            notify("Thất bại", getErrorMessage(err, "Không thể cập nhật ảnh đại diện. Vui lòng thử lại."), "error");
         } finally {
             setLoading(false);
         }
@@ -258,7 +265,7 @@ const ProfilePage = () => {
                             type="file"
                             ref={fileInputRef}
                             onChange={handleFileChange}
-                            accept="image/*"
+                            accept={AVATAR_ACCEPT}
                             className="hidden"
                         />
                     </div>

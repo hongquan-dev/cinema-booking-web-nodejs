@@ -35,7 +35,7 @@ export function applyServerUser(user) {
 export async function startSession(accessToken) {
     setAccessToken(accessToken);
     markSessionHint(storage());
-    const me = await userApi.getMe();
+    const me = await userApi.getMyProfile();
     applyServerUser(me.data);
     return me.data;
 }
@@ -49,7 +49,7 @@ export function bootstrapSession() {
         bootstrapPromise = initSession({
             hasSession: hasSessionHint(storage()),
             refresh: async () => (await authApi.refresh()).accessToken,
-            fetchMe: async () => (await userApi.getMe()).data,
+            fetchMe: async () => (await userApi.getMyProfile()).data,
         }).then((next) => {
             // a login finished while bootstrapping wins over a failed bootstrap
             if (getSession().status === 'authenticated' && next.status !== 'authenticated') return;

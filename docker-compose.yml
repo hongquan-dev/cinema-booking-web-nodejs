@@ -84,6 +84,8 @@ services:
       TRUST_PROXY: "1"
       REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false} # true once served over https
       LOG_FORMAT: ${LOG_FORMAT:-text}
+      # Server wall clock: showtimes, ticket expiry and vnp_CreateDate/vnp_ExpireDate (VNPay expects GMT+7) use local time
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
       # empty -> generated on first start and kept in the backend-secrets volume (docker-entrypoint.sh)
       JWT_SECRET: ${JWT_SECRET:-}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
@@ -98,7 +100,7 @@ services:
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-cinema_minio_local_pw}
       MINIO_BUCKET: cinema-images # also hard-coded in frontend-reactjs/nginx.docker.conf (/media/)
       MINIO_PUBLIC_URL: ${APP_URL:-http://localhost:8080}/media
-      VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpayment.vn/paymentv2/vpcpay.html}
+      VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
       VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-TODO_TMN_CODE}
       VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-TODO_HASH_SECRET}
       VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8080/payment-result}

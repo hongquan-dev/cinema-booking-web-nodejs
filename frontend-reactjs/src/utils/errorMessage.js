@@ -12,6 +12,7 @@ export const NETWORK_ERROR_MESSAGE = "Không thể kết nối tới máy chủ,
 export const ERROR_CODE_MESSAGES = Object.freeze({
   EMAIL_NOT_VERIFIED: "Bạn cần xác thực email trước khi thực hiện thao tác này",
   ADMIN_CANNOT_BOOK: "Tài khoản quản trị không được đặt vé",
+  PENDING_ORDER_EXISTS: "Bạn đang có một đơn hàng chưa thanh toán. Hãy thanh toán tiếp hoặc hủy đơn đó trước khi đặt vé mới",
   // OWASP A07-9
   MFA_REQUIRED: "Vui lòng nhập mã xác thực 6 số từ ứng dụng Authenticator",
   MFA_SETUP_REQUIRED: "Tài khoản quản trị cần bật xác thực hai bước trước khi tiếp tục",
@@ -29,6 +30,9 @@ export const KNOWN_MESSAGES = Object.freeze({
   "Two-factor authentication is already enabled": "Xác thực hai bước đã được bật",
   "Two-factor authentication is not enabled": "Xác thực hai bước chưa được bật",
   "Start the two-factor setup first": "Vui lòng bắt đầu cài đặt xác thực hai bước trước",
+  "Update avatar failed: Only JPEG, PNG or WebP images are allowed": "Ảnh đại diện chỉ hỗ trợ định dạng JPG, PNG hoặc WebP",
+  "Update avatar failed: File is too large": "Ảnh đại diện vượt quá dung lượng cho phép",
+  "Update avatar failed: File is empty": "Tệp ảnh trống, vui lòng chọn ảnh khác",
 });
 
 const MAX_MESSAGE_LENGTH = 200;

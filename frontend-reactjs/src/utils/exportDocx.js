@@ -99,7 +99,11 @@ export const generateTicketDocx = async (ticket) => {
                         createTicketRow("Ngày chiếu", ticket.showDate),
                         createTicketRow("Giờ chiếu", `${ticket.startTime} - ${ticket.endTime}`),
                         createTicketRow("Phòng chiếu", ticket.roomName),
-                        createTicketRow("Ghế", `${ticket.seats} - ${SeatType[ticket.seatType]?.label || ticket.seatType}`),
+                        createTicketRow("Số vé", String(ticket.tickets.length)),
+                        ...ticket.tickets.map((t, i) => createTicketRow(
+                            i === 0 ? "Ghế" : "",
+                            `${t.seatNumber} - ${SeatType[t.seatType]?.label || t.seatType} - ${t.price}`
+                        )),
                         createTicketRow("Tổng tiền", ticket.price),
                     ],
                 }),

@@ -124,13 +124,22 @@ const PaymentResult = () => {
                                     </div>
                                 </div>
                                 <h2 className="text-lg md:text-xl font-bold text-red-400 mb-2">Thanh Toán Thất Bại</h2>
-                                <p className="text-gray-400 mb-6 text-sm md:text-md">Có lỗi xảy ra hoặc giao dịch không hoàn tất thành công.</p>
-                                <button
-                                    onClick={() => navigate('/homepage')}
-                                    className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-3 rounded-lg transition-all active:scale-95 shadow-lg cursor-pointer"
-                                >
-                                    Quay lại trang chủ
-                                </button>
+                                <p className="text-gray-400 mb-2 text-sm md:text-md">Có lỗi xảy ra hoặc giao dịch không hoàn tất thành công.</p>
+                                <p className="text-gray-400 mb-6 text-sm">Nếu đơn vẫn còn thời gian thanh toán, bạn có thể thanh toán lại hoặc hủy đơn trong mục Lịch sử đặt vé.</p>
+                                <div className="flex flex-col gap-2">
+                                    <button
+                                        onClick={() => navigate('/my-tickets')}
+                                        className="w-full bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-3 rounded-lg transition-all active:scale-95 shadow-lg cursor-pointer"
+                                    >
+                                        Xem lịch sử đặt vé
+                                    </button>
+                                    <button
+                                        onClick={() => navigate('/homepage')}
+                                        className="w-full bg-gray-800 hover:bg-gray-700 text-white font-semibold py-2 px-3 rounded-lg transition-all active:scale-95 cursor-pointer"
+                                    >
+                                        Quay lại trang chủ
+                                    </button>
+                                </div>
                             </div>
                         )}
                     </div>

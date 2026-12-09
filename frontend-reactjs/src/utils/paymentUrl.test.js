@@ -33,7 +33,8 @@ test("refuses other schemes, hosts, look-alikes, credentials and ports", () => {
 test("VITE_PAYMENT_HOSTS parsing: trimmed, lower-cased; empty falls back to the defaults", () => {
   assert.deepEqual(parsePaymentHosts(" Pay.Example.com , ,"), ["pay.example.com"]);
   assert.deepEqual(parsePaymentHosts(""), DEFAULT_PAYMENT_HOSTS.split(","));
-  assert.deepEqual(parsePaymentHosts(undefined), ["sandbox.vnpayment.vn", "pay.vnpay.vn"]);
+  assert.deepEqual(parsePaymentHosts(undefined), ["sandbox.vnpayment.vn", "sandbox.vnpaytest.vn", "pay.vnpay.vn"]);
+  assert.equal(safePaymentUrl("https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_TxnRef=A"), "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_TxnRef=A");
   assert.equal(safePaymentUrl("https://pay.example.com/x", parsePaymentHosts("pay.example.com")), "https://pay.example.com/x");
   assert.equal(safePaymentUrl(VNPAY, parsePaymentHosts("pay.example.com")), null);
 });

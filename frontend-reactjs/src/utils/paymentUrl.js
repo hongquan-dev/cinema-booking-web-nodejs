@@ -1,9 +1,10 @@
 /**
  * OWASP A01/A10 (open redirect): the payment URL returned by POST /api/payment/create-url is only followed when it
  * is an absolute https:// URL, without credentials, whose host is exactly one of the payment gateway hosts
- * (VITE_PAYMENT_HOSTS, comma-separated; default: the VNPay sandbox and production hosts). No subdomain matching.
+ * (VITE_PAYMENT_HOSTS, comma-separated; default: the VNPay sandbox hosts - vnpaytest.vn is the one issued to new
+ * merchants - and the production host). No subdomain matching.
  */
-export const DEFAULT_PAYMENT_HOSTS = "sandbox.vnpayment.vn,pay.vnpay.vn";
+export const DEFAULT_PAYMENT_HOSTS = "sandbox.vnpayment.vn,sandbox.vnpaytest.vn,pay.vnpay.vn";
 
 // " Sandbox.VNPayment.vn , pay.vnpay.vn," -> ["sandbox.vnpayment.vn", "pay.vnpay.vn"]; empty/unset -> defaults
 export function parsePaymentHosts(value) {

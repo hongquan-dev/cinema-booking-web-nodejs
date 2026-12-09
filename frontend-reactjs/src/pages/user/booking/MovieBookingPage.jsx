@@ -6,6 +6,7 @@ import { useMemo, useState, useEffect } from 'react';
 import showtimeApi from '../../../services/showtimeApi';
 import { useNavigate } from 'react-router-dom';
 import useNotification from '../../../hooks/useNotification';
+import usePendingOrder from '../../../hooks/usePendingOrder';
 import bookingApi from '../../../services/bookingApi';
 import ContentModal from '../../../components/user/common/ContentModal';
 import ticketPriceApi from '../../../services/ticketPriceApi';
@@ -33,6 +34,14 @@ const MovieBookingPage = () => {
     const roomType = location.state?.roomType;
 
     const totalPrice = selectedSeats.reduce((sum, s) => sum + s.price, 0);
+    // tăng để tải lại sơ đồ ghế (sau khi hủy đơn chờ thanh toán, các ghế của đơn đó được trả lại)
+    const [seatReload, setSeatReload] = useState(0);
+    const { pendingOrder, openPendingOrderDialog, PendingOrderDialogElement } = usePendingOrder({
+        onCancelled: () => {
+            setSelectedSeats([]);
+            setSeatReload(n => n + 1);
+        }
+    });
 
     // Call API to get showtimes, movie details
     useEffect(() => {
@@ -81,7 +90,7 @@ const MovieBookingPage = () => {
         };
 
         if (selectedShowtime) fetchSeatLayout();
-    }, [selectedShowtime]);
+    }, [selectedShowtime, seatReload]);
 
     React.useEffect(() => {
         if (timeLeft <= 0) {
@@ -133,6 +142,11 @@ const MovieBookingPage = () => {
 
     const handleSeatClick = (seat) => {
         if (seat.reserved) return;
+        // Một tài khoản chỉ giữ được một đơn chờ thanh toán: báo trước khi cho chọn ghế mới
+        if (pendingOrder) {
+            openPendingOrderDialog();
+            return;
+        }
 
         setSelectedSeats(prev => {
             const isSelected = prev.find(s => s.id === seat.id);
@@ -146,6 +160,7 @@ const MovieBookingPage = () => {
     };
 
     const handleConfirmBooking = async () => {
+        if (await openPendingOrderDialog()) return;
         const response = await showtimeApi.getById(selectedShowtime.id);
 
         navigate('/payment', {
@@ -205,6 +220,7 @@ const MovieBookingPage = () => {
     return (
         <div className="min-h-screen bg-[#060b11] text-white flex flex-col client-layout">
             {NotificationComponent}
+            {PendingOrderDialogElement}
 
             <HeaderClient />
 

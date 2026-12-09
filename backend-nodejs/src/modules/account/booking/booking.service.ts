@@ -10,13 +10,14 @@ import { Showtime } from '../../../entities/showtime.entity';
 import { Ticket } from '../../../entities/ticket.entity';
 import { User } from '../../../entities/user.entity';
 import { createRefundRequest } from '../payment/payment-ledger';
+import { paymentExpiresAt } from '../payment/payment-window';
 import { JavaIllegalArgumentException, JavaNullPointerException, javaTrim } from '../common/java-compat';
 import { HIBERNATE_SQL, offsetOf, springPage, translateSqlError } from '../common/spring-data';
 import {
   OrderDetailResponse,
   OrderListResponse,
   SeatWithStatusResponse,
-  TicketListResponse,
+  UserOrderResponse,
 } from './dto/booking.dto';
 import { LIKE_ESCAPE, likeContainingOrNull } from '../../../common/sql-like';
 
@@ -227,7 +228,11 @@ export class BookingService {
     };
   }
 
-  async getTicketsByUserId(userId: string, page: number, size: number): Promise<Page<TicketListResponse>> {
+  /**
+   * NOT IN JAVA: the user's orders (PENDING, BOOKED, CANCELLED), newest first, paged BY ORDER: each entry groups
+   * the tickets (seats) booked together. PENDING is listed so the user can resume its payment or cancel it.
+   */
+  async getOrdersByUserId(userId: string, page: number, size: number): Promise<Page<UserOrderResponse>> {
     if (page < 1) throw new JavaIllegalArgumentException('Page number must be at least 1');
     if (size <= 0) throw new JavaIllegalArgumentException('Page size must be greater than 0');
 
@@ -235,25 +240,54 @@ export class BookingService {
     if (!user) throw new Error('User not found');
 
     const pr = PageRequest.of(page - 1, size);
-    const where = "WHERE t.user_id = $1 AND t.status IN ('BOOKED', 'CANCELLED')";
-    const rows: { id: string }[] = await this.dataSource.query(
-      `SELECT t.id FROM tickets t ${where} ORDER BY t.created_at DESC OFFSET $2 ROWS FETCH FIRST $3 ROWS ONLY`,
+    const where = "WHERE t.user_id = $1 AND t.status IN ('PENDING', 'BOOKED', 'CANCELLED')";
+    const orderRows: { order_code: string }[] = await this.dataSource.query(
+      `SELECT t.order_code, MAX(t.created_at) AS last_at FROM tickets t ${where} GROUP BY t.order_code ` +
+        'ORDER BY last_at DESC, t.order_code OFFSET $2 ROWS FETCH FIRST $3 ROWS ONLY',
       [userId, offsetOf(pr), size],
     );
-    const tickets = await loadInOrder(this.dataSource.manager, Ticket, rows.map((r) => r.id));
-    const ticketPage = await springPage(tickets, pr, async () => {
-      const [{ count }] = await this.dataSource.query(`SELECT count(t.id) AS count FROM tickets t ${where}`, [userId]);
+    const codes = orderRows.map((r) => r.order_code);
+    const ticketRows: { id: string }[] = codes.length
+      ? await this.dataSource.query(`SELECT t.id FROM tickets t ${where} AND t.order_code = ANY($2::varchar[])`, [
+          userId,
+          codes,
+        ])
+      : [];
+    const tickets = await loadInOrder(this.dataSource.manager, Ticket, ticketRows.map((r) => r.id));
+    const byOrder = new Map<string, Ticket[]>(codes.map((c) => [c, []]));
+    for (const t of tickets) byOrder.get(t.orderCode)?.push(t);
+
+    const orders = codes.map((code) => BookingService.toUserOrder(code, byOrder.get(code) ?? []));
+    return springPage(orders, pr, async () => {
+      const [{ count }] = await this.dataSource.query(
+        `SELECT count(DISTINCT t.order_code) AS count FROM tickets t ${where}`,
+        [userId],
+      );
       return Number(count);
     });
+  }
 
-    return ticketPage.map((ticket) => ({
-      orderCode: ticket.orderCode,
-      showtime: ticket.showtime,
-      seat: ticket.seat,
-      finalPrice: ticket.finalPrice,
-      status: ticket.status,
-      createAt: ticket.createdAt,
-    }));
+  /** One order of getOrdersByUserId from its tickets (all of one order code). */
+  static toUserOrder(orderCode: string, tickets: Ticket[]): UserOrderResponse {
+    const sorted = [...tickets].sort((a, b) =>
+      (a.seat?.seatNumber ?? '').localeCompare(b.seat?.seatNumber ?? '', 'en', { numeric: true }),
+    );
+    const createAt = sorted.reduce<string | null>(
+      (min, t) => (t.createdAt != null && (min == null || t.createdAt < min) ? t.createdAt : min),
+      null,
+    );
+    // an order's tickets share one status; PENDING wins so a half-updated order can still be resumed/cancelled
+    const status = sorted.some((t) => t.status === 'PENDING') ? 'PENDING' : (sorted[0]?.status ?? null);
+    return {
+      orderCode,
+      showtime: sorted[0]?.showtime ?? null,
+      status,
+      totalPrice: sorted.reduce((sum, t) => sum + Number(t.finalPrice ?? 0), 0),
+      createAt,
+      // vnp_ExpireDate of an unpaid order, for the "pay now" countdown (null otherwise)
+      paymentExpiresAt: status === 'PENDING' ? paymentExpiresAt(createAt) : null,
+      tickets: sorted.map((t) => ({ seat: t.seat, finalPrice: t.finalPrice })),
+    };
   }
 
   /**

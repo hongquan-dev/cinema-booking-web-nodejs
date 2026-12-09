@@ -9,7 +9,7 @@ import momoLogo from '../../../assets/payment_method_logo/momo_logo.jpg';
 import useConfirm from '../../../hooks/useConfirm';
 import useNotification from '../../../hooks/useNotification';
 import paymentApi from '../../../services/paymentApi';
-import userApi from '../../../services/userApi';
+import usePendingOrder from '../../../hooks/usePendingOrder';
 import { getSession } from '../../../auth/sessionStore';
 import { ROLE_ADMIN } from '../../../auth/authLogic';
 import { getErrorCode, getErrorMessage } from '../../../utils/errorMessage';
@@ -23,6 +23,10 @@ const PaymentPage = () => {
     const navigate = useNavigate();
     const { confirm, ConfirmComponent } = useConfirm();
     const { notify, NotificationComponent } = useNotification();
+    // hủy đơn chờ cũ xong thì quay lại chọn ghế (ghế vừa chọn có thể đã được trả lại hoặc vẫn còn trống)
+    const { openPendingOrderDialog, PendingOrderDialogElement } = usePendingOrder({
+        onCancelled: () => notify('Đã hủy đơn', 'Đơn chưa thanh toán đã được hủy. Bạn có thể bấm thanh toán lại cho đơn này.', 'success'),
+    });
 
     const { showtime, selectedSeats, totalPrice } = location.state || {};
     // OWASP A10-15: hooks before the early return below (Rules of Hooks)
@@ -114,23 +118,13 @@ const PaymentPage = () => {
                     }
                 } catch (error) {
                     const code = getErrorCode(error);
-                    // OWASP A07-6 / A06-10: server từ chối (403) tài khoản chưa xác thực email hoặc tài khoản quản trị
-                    if (error?.response?.status === 403 && code === 'EMAIL_NOT_VERIFIED') {
-                        const resend = await confirm(
-                            'Chưa xác thực email',
-                            'Bạn cần xác thực email trước khi đặt vé. Gửi lại email xác thực ngay bây giờ?',
-                            'info'
-                        );
-                        if (resend) {
-                            try {
-                                await userApi.requestMyVerification();
-                                await notify('Đã gửi email', 'Vui lòng kiểm tra hộp thư và bấm vào liên kết xác thực, sau đó đặt vé lại.', 'success');
-                            } catch {
-                                await notify('Thất bại', 'Không thể gửi email xác thực. Vui lòng thử lại sau.', 'error');
-                            }
-                        }
+                    // Đã có một đơn chờ thanh toán (409): cho thanh toán tiếp hoặc hủy đơn đó
+                    if (error?.response?.status === 409 && code === 'PENDING_ORDER_EXISTS') {
+                        if (await openPendingOrderDialog()) return;
+                        await notify('Không thành công', getErrorMessage(error), 'error');
                         return;
                     }
+                    // OWASP A06-10: server từ chối (403) tài khoản quản trị
                     if (error?.response?.status === 403 && code === 'ADMIN_CANNOT_BOOK') {
                         await notify('Không thành công', getErrorMessage(error), 'error');
                         return;
@@ -153,6 +147,7 @@ const PaymentPage = () => {
         <div className="min-h-screen bg-[#060b11] text-[#e5e7eb] flex flex-col client-layout font-sans">
             {ConfirmComponent}
             {NotificationComponent}
+            {PendingOrderDialogElement}
 
             <HeaderClient />
 

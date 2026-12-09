@@ -4,12 +4,20 @@ import Footer from '../../../components/user/navigation/Footer';
 import { Ticket, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { TicketStatus } from '../../../enums/ticketStatus';
 import bookingApi from '../../../services/bookingApi';
+import paymentApi from '../../../services/paymentApi';
+import { parsePaymentHosts, safePaymentUrl } from '../../../utils/paymentUrl';
 import useNotification from '../../../hooks/useNotification';
 import useConfirm from '../../../hooks/useConfirm';
 import TicketCard from '../../../components/user/card/TicketCard';
 import TicketDetailModal from '../../../components/user/card/TicketDetailModal';
 import { generateTicketDocx } from '../../../utils/exportDocx';
 import { getErrorMessage } from '../../../utils/errorMessage';
+
+// OWASP A01 (open redirect): only https URLs on the payment gateway hosts are followed
+const PAYMENT_HOSTS = parsePaymentHosts(import.meta.env.VITE_PAYMENT_HOSTS);
+
+const formatVnd = (amount) =>
+    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(amount ?? 0));
 
 const UserTicketsPage = () => {
     const [currentPage, setCurrentPage] = useState(1);
@@ -18,6 +26,7 @@ const UserTicketsPage = () => {
     const [totalPages, setTotalPages] = useState(0);
     const [selectedTicket, setSelectedTicket] = useState(null);
     const [refreshTrigger, setRefreshTrigger] = useState(0);
+    const [resuming, setResuming] = useState(false);
     const { notify, NotificationComponent } = useNotification();
     const { confirm, ConfirmComponent } = useConfirm();
     const itemsPerPage = 5;
@@ -33,23 +42,30 @@ const UserTicketsPage = () => {
             try {
                 const response = await bookingApi.getUserTickets(currentPage, itemsPerPage);
 
-                if (response.tickets && Array.isArray(response.tickets)) {
-                    const formattedTickets = response.tickets.map(ticket => {
-                        const startDate = new Date(ticket.showtime.startTime);
-                        const endDate = new Date(ticket.showtime.endTime);
+                if (response.orders && Array.isArray(response.orders)) {
+                    // Mỗi phần tử là 1 đơn hàng (các ghế đặt cùng lúc), không còn tách theo từng ghế
+                    const formattedTickets = response.orders.map(order => {
+                        const startDate = new Date(order.showtime.startTime);
+                        const endDate = new Date(order.showtime.endTime);
+                        const tickets = (order.tickets || []).map(t => ({
+                            seatNumber: t.seat?.seatNumber,
+                            seatType: t.seat?.seatType,
+                            price: formatVnd(t.finalPrice)
+                        }));
                         return {
-                            id: ticket.orderCode,
-                            movieName: ticket.showtime.movie.movieName,
-                            ageRating: ticket.showtime.movie.ageRating,
-                            roomName: ticket.showtime.room.name,
+                            id: order.orderCode,
+                            movieName: order.showtime.movie.movieName,
+                            ageRating: order.showtime.movie.ageRating,
+                            roomName: order.showtime.room.name,
                             showDate: startDate.toLocaleDateString('en-GB'),
                             startTime: startDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
                             endTime: endDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
-                            seats: ticket.seat.seatNumber,
-                            seatType: ticket.seat.seatType,
-                            price: new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(ticket.finalPrice),
-                            status: ticket.status,
-                            createdAt: new Date(ticket.createAt).getTime()
+                            tickets,
+                            seats: tickets.map(t => t.seatNumber).join(', '),
+                            price: formatVnd(order.totalPrice),
+                            status: order.status,
+                            paymentExpiresAt: order.paymentExpiresAt,
+                            createdAt: new Date(order.createAt).getTime()
                         };
                     });
 
@@ -73,10 +89,31 @@ const UserTicketsPage = () => {
 
     const currentTickets = orders;
 
+    // Mở lại trang VNPay cho đơn chưa thanh toán (cùng mã đơn, hạn thanh toán không đổi)
+    const handleResumePayment = async () => {
+        setResuming(true);
+        try {
+            const res = await paymentApi.resumePayment(selectedTicket.id);
+            const url = safePaymentUrl(res?.paymentUrl, PAYMENT_HOSTS);
+            if (url) {
+                window.location.href = url;
+                return;
+            }
+            notify('Lỗi', 'Đường dẫn thanh toán không hợp lệ, vui lòng thử lại sau', 'error');
+        } catch (error) {
+            notify('Lỗi', getErrorMessage(error, 'Không thể tiếp tục thanh toán. Vui lòng thử lại sau'), 'error');
+            setRefreshTrigger(prev => prev + 1);
+        }
+        setResuming(false);
+    };
+
     const handleCancelTicket = async () => {
+        const isPending = selectedTicket.status === TicketStatus.PENDING;
         const isConfirm = await confirm(
-            'Xác nhận hủy vé',
-            `Nếu hủy vé này, tất cả các vé có  mã đơn hàng: ${selectedTicket.id} đều sẽ bị hủy. Bạn có chắc chắn muốn tiếp tục?`,
+            isPending ? 'Xác nhận hủy đơn' : 'Xác nhận hủy đơn hàng',
+            isPending
+                ? `Hủy đơn chưa thanh toán ${selectedTicket.id}? Các ghế của đơn sẽ được trả lại và bạn có thể đặt vé mới.`
+                : `Hủy đơn hàng ${selectedTicket.id} sẽ hủy toàn bộ ${selectedTicket.tickets.length} vé (ghế ${selectedTicket.seats}). Bạn có chắc chắn muốn tiếp tục?`,
             'danger'
         )
         if (!isConfirm) {
@@ -84,7 +121,7 @@ const UserTicketsPage = () => {
         }
         try {
             await bookingApi.cancelTicket(selectedTicket.id);
-            notify('Thành công', 'Hủy vé thành công', 'success');
+            notify('Thành công', isPending ? 'Đã hủy đơn chưa thanh toán' : 'Đã hủy đơn hàng', 'success');
             setSelectedTicket(null);
             setRefreshTrigger(prev => prev + 1);
         } catch (error) {
@@ -137,9 +174,9 @@ const UserTicketsPage = () => {
                     </div>
                 ) : currentTickets.length > 0 ? (
                     <div className="space-y-4 md:space-y-6">
-                        {currentTickets.map((ticket, index) => (
+                        {currentTickets.map((ticket) => (
                             <TicketCard
-                                key={index}
+                                key={ticket.id}
                                 ticket={ticket}
                                 onClick={() => setSelectedTicket(ticket)}
                                 getStatusStyle={getStatusStyle}
@@ -194,6 +231,8 @@ const UserTicketsPage = () => {
                     onClose={() => setSelectedTicket(null)}
                     onCancel={handleCancelTicket}
                     onPrint={handlePrintTicket}
+                    onResume={handleResumePayment}
+                    resuming={resuming}
                     getStatusStyle={getStatusStyle}
                 />
             </main>

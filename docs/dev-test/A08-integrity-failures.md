@@ -8,8 +8,8 @@ Với hệ thống đặt vé, điểm nóng nhất là **luồng VNPay**:
 ```
 FE ──create-url──▶ BE ──URL đã ký──▶ VNPay
                                        │
-         ◀── return URL (chỉ hiển thị) ─┤
-BE ◀──────── IPN (server-to-server) ───┘   ← chỉ IPN mới đổi vé thành BOOKED
+         ◀── return URL (có chữ ký) ────┤   ← thanh toán thành công: cũng xác nhận đơn (cùng kiểm tra như IPN)
+BE ◀──────── IPN (server-to-server) ───┘   ← xác nhận/hủy đơn; vẫn cần khi người dùng không quay lại trang kết quả
 ```
 
 ## 2. Đã triển khai ✅
@@ -21,7 +21,7 @@ BE ◀──────── IPN (server-to-server) ───┘   ← chỉ I
 | IPN idempotent: gọi lại → `RspCode 02`, không xử lý lần 2 | payment service |
 | Bảng `payment_transactions` có UNIQUE `vnp_TransactionNo`, chống replay và refund trùng | `migrations/004-payment-transactions.sql` |
 | Thiếu bảng ledger ở production → từ chối IPN (`RspCode 99`, VNPay gửi lại sau) | `payment-ledger.ts` (fail-closed) |
-| Return URL chỉ đọc, phải đúng chủ đơn, cần đủ `vnp_*` | `payment.controller.ts` |
+| Return URL phải đúng chủ đơn, cần đủ `vnp_*` + chữ ký hợp lệ; kết quả **thành công** của đơn PENDING được xác nhận luôn (cùng kiểm tra chữ ký, merchant, số tiền, ledger như IPN). Kết quả thất bại không đổi đơn (để IPN xử lý / người dùng thanh toán lại hoặc hủy). Quyết định sản phẩm: chạy được khi không có IPN URL công khai | `payment.service.ts` (`processReturn`) |
 | DTO whitelist: client không gửi được `price`, `userId`, `role`... | `common/validation.ts`, các DTO |
 | CI: chứng thực nguồn gốc bản build (`attest-build-provenance`) | `.github/workflows/security.yml` |
 

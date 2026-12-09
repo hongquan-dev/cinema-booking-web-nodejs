@@ -14,14 +14,27 @@ export interface SeatWithStatusResponse {
   reserved: boolean;
 }
 
-/** dto/ticket/TicketListResponse.java (note the "createAt" key) */
-export interface TicketListResponse {
-  orderCode: string;
-  showtime: Showtime | null;
+/** NOT IN JAVA: one ticket (seat) of a UserOrderResponse */
+export interface UserOrderTicket {
   seat: Seat | null;
   finalPrice: number | null;
+}
+
+/**
+ * NOT IN JAVA: one order of GET /api/bookings/my-tickets (replaces the per-seat TicketListResponse of Java:
+ * the seats booked together are one entry, so an order is never split across pages).
+ */
+export interface UserOrderResponse {
+  orderCode: string;
+  showtime: Showtime | null;
   status: TicketStatus | null;
+  /** sum of the tickets' finalPrice (VND) */
+  totalPrice: number;
   createAt: string | null;
+  /** end of the VNPay payment window of a PENDING order, null otherwise */
+  paymentExpiresAt: string | null;
+  /** sorted by seat number */
+  tickets: UserOrderTicket[];
 }
 
 /** dto/ticket/OrderListResponse.java (note the "createAt" key) */

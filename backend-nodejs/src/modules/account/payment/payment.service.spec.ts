@@ -6,7 +6,7 @@ import type { Ticket } from '../../../entities/ticket.entity';
 import type { User } from '../../../entities/user.entity';
 import type { TicketPriceService } from '../../scheduling/ticket-price/ticket-price.service';
 import { type CreatePaymentDto, MAX_SEATS_PER_ORDER, validateCreatePayment } from './dto/create-payment.dto';
-import { PaymentService } from './payment.service';
+import { PaymentService, PendingOrderExistsError } from './payment.service';
 import { ValidationError } from '../../../common/validation';
 import { buildSignData, verifyVnpaySignature } from './vnpay-verify';
 import { VNPAYConfig } from './vnpay.config';
@@ -145,14 +145,42 @@ describe('PaymentService.processReturn', () => {
     expect(r.status).toBe('INVALID_SIGNATURE');
   });
 
-  it('reports SUCCESS / PENDING / FAILED without writing', async () => {
+  it('reports SUCCESS for a BOOKED order and FAILED for a cancelled one, without writing', async () => {
     const booked = makeService(makeTickets('BOOKED'));
     expect((await booked.svc.processReturn(ipnQuery(), owner)).status).toBe('SUCCESS');
-    const pending = makeService(makeTickets('PENDING'));
-    expect((await pending.svc.processReturn(ipnQuery(), owner)).status).toBe('PENDING');
-    expect(pending.save).not.toHaveBeenCalled();
+    expect(booked.save).not.toHaveBeenCalled();
     const failed = makeService(makeTickets('CANCELLED'));
     expect((await failed.svc.processReturn(ipnQuery({ vnp_ResponseCode: '24' }), owner)).status).toBe('FAILED');
+    expect(failed.save).not.toHaveBeenCalled();
+  });
+
+  it('confirms a PENDING order from a successful signed result (no IPN needed)', async () => {
+    const tickets = makeTickets('PENDING');
+    const { svc, save } = makeService(tickets);
+    expect((await svc.processReturn(ipnQuery(), owner)).status).toBe('SUCCESS');
+    expect(save).toHaveBeenCalled();
+    expect(tickets.every((t) => t.status === 'BOOKED')).toBe(true);
+  });
+
+  it('leaves a PENDING order untouched for a failed/cancelled payment (resume or cancel later)', async () => {
+    const tickets = makeTickets('PENDING');
+    const { svc, save } = makeService(tickets);
+    await svc.processReturn(ipnQuery({ vnp_ResponseCode: '24', vnp_TransactionStatus: '02' }), owner);
+    expect(save).not.toHaveBeenCalled();
+    expect(tickets.every((t) => t.status === 'PENDING')).toBe(true);
+  });
+
+  it('never confirms with a tampered amount or for another user', async () => {
+    const tampered = makeTickets('PENDING');
+    const t = makeService(tampered);
+    expect((await t.svc.processReturn({ ...ipnQuery(), vnp_Amount: '100' }, owner)).status).toBe('INVALID_SIGNATURE');
+    expect(t.save).not.toHaveBeenCalled();
+    const wrongAmount = makeService(makeTickets('PENDING'));
+    await wrongAmount.svc.processReturn(ipnQuery({ vnp_Amount: '100' }), owner);
+    expect(wrongAmount.save).not.toHaveBeenCalled();
+    const notMine = makeService(makeTickets('PENDING'));
+    expect((await notMine.svc.processReturn(ipnQuery(), other)).status).toBe('NOT_FOUND');
+    expect(notMine.save).not.toHaveBeenCalled();
   });
 
   it("hides another user's order", async () => {
@@ -238,6 +266,9 @@ describe('PaymentService.createPaymentUrl (server-side price, OWASP A06-1)', () 
   it('rejects taken seats and a second PENDING order of the same user', async () => {
     await expect(makeCreateService({ taken: 1 }).svc.createPaymentUrl(dto, me, request)).rejects.toThrow(/already booked/);
     await expect(makeCreateService({ pending: true }).svc.createPaymentUrl(dto, me, request)).rejects.toThrow(/awaiting payment/);
+    await expect(makeCreateService({ pending: true }).svc.createPaymentUrl(dto, me, request)).rejects.toBeInstanceOf(
+      PendingOrderExistsError,
+    );
   });
 
   it('rejects a showtime that has already started (OWASP A06-6)', async () => {
@@ -265,5 +296,91 @@ describe('PaymentService.pricingCriteria', () => {
     expect(c('3D', '2026-12-07T09:05:00')).toEqual({ movieFormat: '_3D', dayType: 'WEEKDAY', time: '09:05' });
     expect(c('IMAX', '2026-12-04T20:00:00')).toEqual({ movieFormat: 'IMAX', dayType: 'WEEKEND', time: '20:00' });
     expect(() => c('4DX', '2026-12-07T09:05:00')).toThrow(/Unsupported/);
+  });
+});
+
+describe('PaymentService pending order: list and resume', () => {
+  const me = { id: 'u1', role: 'ROLE_USER', isVerified: false } as unknown as User;
+  const request = { rawHeaders: [], socket: { remoteAddress: '127.0.0.1' } } as unknown as Request;
+  const showtime = {
+    id: SHOWTIME_ID,
+    startTime: '2099-12-05T19:30:00',
+    movie: { movieName: 'Mai' },
+    room: { name: 'Phòng 01' },
+  } as unknown as Showtime;
+  const ticket = (seatNumber: string, over: Partial<Record<string, unknown>> = {}) =>
+    ({
+      id: 't-' + seatNumber,
+      orderCode: 'ORDER1',
+      user: me,
+      showtime,
+      seat: { seatNumber },
+      status: 'PENDING',
+      finalPrice: 75000,
+      createdAt: '2099-12-01T10:00:00',
+      ...over,
+    }) as unknown as Ticket;
+
+  it('summarizes an order: seats, total and the original VNPay deadline', () => {
+    const order = PaymentService.toPendingOrder(
+      [ticket('B2'), ticket('A1', { createdAt: '2099-12-01T09:59:58', finalPrice: 95000 })],
+      '2099-12-01T10:05:00',
+    );
+    expect(order).toEqual({
+      orderCode: 'ORDER1',
+      showtimeId: SHOWTIME_ID,
+      movieName: 'Mai',
+      roomName: 'Phòng 01',
+      startTime: '2099-12-05T19:30:00',
+      seats: ['A1', 'B2'],
+      totalAmount: 170000,
+      createdAt: '2099-12-01T09:59:58',
+      paymentExpiresAt: '2099-12-01T10:14:58',
+      payable: true,
+    });
+    expect(PaymentService.toPendingOrder([ticket('A1')], '2099-12-01T10:15:00').payable).toBe(false);
+  });
+
+  function makeResumeService(tickets: Ticket[]) {
+    const m = {
+      query: jest.fn(async () => tickets.map((t) => ({ id: t.id }))),
+      find: jest.fn(async () => tickets),
+    };
+    const ds = { transaction: jest.fn(async (cb: (mgr: typeof m) => unknown) => cb(m)) } as unknown as DataSource;
+    return new PaymentService(ds, {} as TicketPriceService);
+  }
+
+  it('re-signs the same order code and amount with the original vnp_ExpireDate', async () => {
+    jest.useFakeTimers().setSystemTime(new Date(2099, 11, 1, 10, 5, 0));
+    try {
+      const url = new URL(await makeResumeService([ticket('A1'), ticket('A2')]).resumePaymentUrl('ORDER1', me, request));
+      expect(url.searchParams.get('vnp_TxnRef')).toBe('ORDER1');
+      expect(url.searchParams.get('vnp_Amount')).toBe('15000000');
+      expect(url.searchParams.get('vnp_CreateDate')).toBe('20991201100500');
+      expect(url.searchParams.get('vnp_ExpireDate')).toBe('20991201101500');
+      const params = Object.fromEntries(url.searchParams.entries());
+      expect(verifyVnpaySignature(params, SECRET)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("refuses someone else's, non-pending and expired orders", async () => {
+    jest.useFakeTimers().setSystemTime(new Date(2099, 11, 1, 10, 5, 0));
+    try {
+      const other = { id: 'u2' } as User;
+      await expect(makeResumeService([]).resumePaymentUrl('X', me, request)).rejects.toThrow(/not found/);
+      await expect(makeResumeService([ticket('A1', { user: other })]).resumePaymentUrl('ORDER1', me, request)).rejects.toThrow(
+        /not found/,
+      );
+      await expect(makeResumeService([ticket('A1', { status: 'BOOKED' })]).resumePaymentUrl('ORDER1', me, request)).rejects.toThrow(
+        /no longer awaiting/,
+      );
+      await expect(
+        makeResumeService([ticket('A1', { createdAt: '2099-12-01T09:40:00' })]).resumePaymentUrl('ORDER1', me, request),
+      ).rejects.toThrow(/expired/);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

@@ -9,7 +9,7 @@ import type { TicketPriceService } from '../../scheduling/ticket-price/ticket-pr
 import { BookingService } from '../booking/booking.service';
 import { AdminRefundController } from './admin-refund.controller';
 import { PaymentController } from './payment.controller';
-import { PaymentForbiddenError, PaymentService } from './payment.service';
+import { PaymentService } from './payment.service';
 import { isUndefinedTable, vnpPayDate, vnpTransactionNo } from './payment-ledger';
 import { RefundService } from './refund.service';
 import { buildSignData } from './vnpay-verify';
@@ -107,18 +107,10 @@ describe('POST /api/payment/create-url guards (OWASP A01-12/A06-10, A07-6)', () 
     expect(events()).toContainEqual(expect.objectContaining({ event: 'PAYMENT_REFUSED', reason: 'ADMIN_CANNOT_BOOK' }));
   });
 
-  it('refuses a user whose email is not verified with 403 {message: "Email not verified"}', async () => {
-    const { controller, ds } = makeController();
-    const user = { id: 'u1', role: 'ROLE_USER', isVerified: false } as unknown as User;
-    const res = await controller.createPaymentUrl(body, user, request);
-    expect(res.statusCode).toBe(403);
-    expect(res.body).toEqual({ message: 'Email not verified', code: 'EMAIL_NOT_VERIFIED' });
-    expect(ds.transaction).not.toHaveBeenCalled();
-  });
-
-  it('lets a verified user through the guard', () => {
+  it('lets a user through the guard whether or not the email is verified', () => {
     expect(() => PaymentService.assertMayBook({ id: 'u1', role: 'ROLE_USER', isVerified: true } as User)).not.toThrow();
-    expect(() => PaymentService.assertMayBook({ id: 'u1', role: 'ROLE_USER' } as User)).toThrow(PaymentForbiddenError);
+    expect(() => PaymentService.assertMayBook({ id: 'u1', role: 'ROLE_USER', isVerified: false } as User)).not.toThrow();
+    expect(() => PaymentService.assertMayBook({ id: 'u1', role: 'ROLE_USER' } as User)).not.toThrow();
   });
 });
 

@@ -14,7 +14,7 @@ Kẻ tấn công **mạo danh được người dùng**: dò mật khẩu không
 | Phiên | refresh token xoay vòng; dùng lại token cũ → thu hồi cả phiên; ân hạn 10 giây cho request song song |
 | Thu hồi token | `token_version` trong JWT; đổi mật khẩu, đăng xuất hay bật/tắt MFA đều làm token cũ mất hiệu lực |
 | Đổi email | phải nhập `currentPassword`; sai 5 lần → `429`; gửi thông báo tới email cũ |
-| Bắt buộc xác thực email trước khi đặt vé | `403 EMAIL_NOT_VERIFIED` |
+| ~~Bắt buộc xác thực email trước khi đặt vé~~ | Đã bỏ theo quyết định sản phẩm: chưa xác thực vẫn đặt vé được |
 | **MFA TOTP cho admin** | `/api/users/me/mfa` (setup cần nhập lại mật khẩu); bật `ADMIN_MFA_REQUIRED=true` thì admin chưa có MFA bị chặn |
 | FE | đăng xuất luôn dọn token (kể cả khi API lỗi); đồng bộ đăng xuất giữa các tab |
 
@@ -26,7 +26,7 @@ Kẻ tấn công **mạo danh được người dùng**: dò mật khẩu không
 | CAPTCHA (Turnstile/reCAPTCHA) | Chống credential stuffing phân tán; cần khóa của nhà cung cấp | Dev + chủ sản phẩm |
 | SMTP thật + SPF/DKIM/DMARC | Email xác thực và cảnh báo phải tới được người dùng | DevOps |
 | Bật `ADMIN_MFA_REQUIRED=true` ở production | Từng admin phải tự bật MFA trước | Admin + DevOps |
-| Tài khoản cũ có `is_verified=false` không đặt được vé | Cần quyết định: xác thực lại hay cập nhật hàng loạt | Chủ sản phẩm |
+| Tài khoản cũ có `is_verified=false` không đặt được vé | Đã quyết định: bỏ yêu cầu xác thực email khi đặt vé | Chủ sản phẩm |
 | Chỉ một phiên cho mỗi user | Đăng nhập máy mới thì máy cũ bị đăng xuất (hạn chế đã biết) | — |
 
 ## 4. Cách kiểm tra

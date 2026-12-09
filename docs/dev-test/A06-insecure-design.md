@@ -9,7 +9,7 @@ Code có "đúng" đến đâu thì thiết kế sai vẫn bị lợi dụng.
 | Luật nghiệp vụ | Ở đâu |
 |---|---|
 | **Server tự tính giá**; `create-url` chỉ nhận `{showtimeId, seatIds}` | payment service |
-| Một luồng duy nhất tạo vé; vé chỉ thành BOOKED khi IPN của VNPay xác nhận | payment service |
+| Một luồng duy nhất tạo vé; vé chỉ thành BOOKED khi có kết quả thanh toán **có chữ ký VNPay** (IPN, hoặc return URL khi thanh toán thành công) | payment service |
 | Mỗi lần đặt 1–8 ghế; mỗi user chỉ có 1 đơn PENDING; rate limit 10 lần/phút | payment service, `rate-limit.ts` |
 | Khóa ghế bằng `SELECT ... FOR UPDATE`, không bán trùng ghế | booking/payment service |
 | Ghế phải thuộc đúng phòng và đang hoạt động | payment service |
@@ -45,7 +45,7 @@ cd backend-nodejs && npx jest payment-hardening payment.service booking.spec led
 | Mở 2 tab, cùng lúc đặt **cùng một ghế** | chỉ 1 tab thành công |
 | Gửi `seatIds` của phòng khác | `400` |
 | Dùng token admin gọi `create-url` | `403` `ADMIN_CANNOT_BOOK` |
-| User chưa xác thực email gọi `create-url` | `403` `EMAIL_NOT_VERIFIED` |
+| User chưa xác thực email gọi `create-url` | Được phép (đã bỏ yêu cầu xác thực email để đặt vé) |
 | Hủy vé BOOKED khi còn < 60′ tới giờ chiếu | `400` |
 | Hủy vé BOOKED hợp lệ | `GET /api/admin/refunds?status=PENDING` có bản ghi mới |
 

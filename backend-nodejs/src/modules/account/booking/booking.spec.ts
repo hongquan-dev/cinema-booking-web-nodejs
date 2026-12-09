@@ -124,7 +124,7 @@ describe('BookingService order codes (OWASP A01-7, A06-8)', () => {
 describe('BookingController ownership (OWASP A01-6)', () => {
   function makeController() {
     const svc = {
-      getTicketsByUserId: jest.fn(async () => ({
+      getOrdersByUserId: jest.fn(async () => ({
         getContent: () => [],
         getNumber: () => 0,
         getTotalElements: () => 0,
@@ -140,17 +140,17 @@ describe('BookingController ownership (OWASP A01-6)', () => {
     const { ctl, svc } = makeController();
     const res = await ctl.getOwnTickets(ALICE, 1, 10);
     expect(res.statusCode).toBe(200);
-    expect(svc.getTicketsByUserId).toHaveBeenCalledWith('u1', 1, 10);
+    expect(svc.getOrdersByUserId).toHaveBeenCalledWith('u1', 1, 10);
   });
 
   it("my-tickets/{userId} of someone else is 404 for a user, allowed for an admin", async () => {
     const { ctl, svc } = makeController();
     const res = await ctl.getMyTickets(USER_ID, 1, 10, ALICE);
     expect(res.statusCode).toBe(404);
-    expect(svc.getTicketsByUserId).not.toHaveBeenCalled();
+    expect(svc.getOrdersByUserId).not.toHaveBeenCalled();
 
     expect((await ctl.getMyTickets(USER_ID, 1, 10, ADMIN)).statusCode).toBe(200);
-    expect(svc.getTicketsByUserId).toHaveBeenCalledWith(USER_ID, 1, 10);
+    expect(svc.getOrdersByUserId).toHaveBeenCalledWith(USER_ID, 1, 10);
   });
 
   it('GET /order (all orders) is admin only', async () => {
@@ -159,5 +159,33 @@ describe('BookingController ownership (OWASP A01-6)', () => {
     expect(res.statusCode).toBe(403);
     expect(res.body).toEqual({ message: 'Forbidden' });
     expect(svc.getAllTicketsFiltered).not.toHaveBeenCalled();
+  });
+});
+
+describe('BookingService.toUserOrder (my-tickets grouped by order)', () => {
+  const showtime = { id: 's1' } as unknown as Showtime;
+  const t = (seatNumber: string, price: number, status = 'BOOKED', createdAt = '2026-12-09T18:00:00') =>
+    ({ orderCode: 'O1', showtime, seat: { seatNumber }, finalPrice: price, status, createdAt }) as unknown as Ticket;
+
+  it('groups the seats of one order: sorted seats, total, earliest createAt', () => {
+    const order = BookingService.toUserOrder('O1', [t('A10', 80000), t('A2', 100000, 'BOOKED', '2026-12-09T17:59:59')]);
+    expect(order).toEqual({
+      orderCode: 'O1',
+      showtime,
+      status: 'BOOKED',
+      totalPrice: 180000,
+      createAt: '2026-12-09T17:59:59',
+      paymentExpiresAt: null,
+      tickets: [
+        { seat: { seatNumber: 'A2' }, finalPrice: 100000 },
+        { seat: { seatNumber: 'A10' }, finalPrice: 80000 },
+      ],
+    });
+  });
+
+  it('gives a PENDING order its payment deadline', () => {
+    const order = BookingService.toUserOrder('O1', [t('B1', 80000, 'PENDING')]);
+    expect(order.status).toBe('PENDING');
+    expect(order.paymentExpiresAt).toBe('2026-12-09T18:15:00');
   });
 });
