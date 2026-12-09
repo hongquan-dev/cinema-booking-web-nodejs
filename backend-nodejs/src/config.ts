@@ -48,7 +48,7 @@ export const appConfig = {
   get trustProxy() { return env('TRUST_PROXY', ''); },
   /** OWASP A09-5: application log format, json (default) or text */
   get logFormat() { return env('LOG_FORMAT', 'json'); },
-  /** OWASP A10-4: timeout (ms) of every call to an external service (AI chatbot, Cloudinary) */
+  /** OWASP A10-4: timeout (ms) of every call to an external service (AI chatbot, MinIO storage) */
   get externalTimeoutMs() { return Number(env('EXTERNAL_TIMEOUT_MS', '10000')) || 10000; },
   /** OWASP A09-7: Slack-compatible incoming webhook for SECURITY_ALERT lines (unset = disabled; https in production) */
   get alertWebhookUrl() { return env('ALERT_WEBHOOK_URL', '').trim(); },
@@ -69,10 +69,16 @@ export const appConfig = {
     get logging() { return env('DB_LOGGING', 'false') === 'true'; },
   },
 
-  cloudinary: {
-    get cloudName() { return env('CLOUDINARY_CLOUD_NAME'); },
-    get apiKey() { return env('CLOUDINARY_API_KEY'); },
-    get apiSecret() { return env('CLOUDINARY_API_SECRET'); },
+  /** Image storage: MinIO / S3-compatible (replaces Cloudinary, see common/storage.service.ts) */
+  storage: {
+    /** S3 API endpoint the backend talks to, e.g. http://localhost:9010 */
+    get endpoint() { return env('MINIO_ENDPOINT', 'http://localhost:9010'); },
+    get region() { return env('MINIO_REGION', 'us-east-1'); },
+    get accessKey() { return env('MINIO_ACCESS_KEY'); },
+    get secretKey() { return env('MINIO_SECRET_KEY'); },
+    get bucket() { return env('MINIO_BUCKET', 'cinema-images'); },
+    /** Base URL browsers load images from (saved in the DB): `${MINIO_PUBLIC_URL}/<folder>/<file>` */
+    get publicUrl() { return env('MINIO_PUBLIC_URL', 'http://localhost:9010/cinema-images'); },
   },
 
   vnpay: {

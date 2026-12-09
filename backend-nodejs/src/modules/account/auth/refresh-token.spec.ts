@@ -11,7 +11,7 @@ import {
 } from '../../../auth/refresh-token';
 import { REFRESH_GRACE_MS } from '../../../auth/refresh-grace';
 import { SecurityMiddleware } from '../../../auth/security.middleware';
-import type { CloudinaryService } from '../../../common/cloudinary.service';
+import type { StorageService } from '../../../common/storage.service';
 import type { MailService } from '../../../common/mail.service';
 import { setSecurityLogSink } from '../../../common/security-log';
 import { User } from '../../../entities/user.entity';
@@ -227,7 +227,7 @@ describe('session revocation (OWASP A07-5)', () => {
       repo as Repository<User>,
       {} as Repository<VerificationToken>,
       {} as DataSource,
-      {} as CloudinaryService,
+      {} as StorageService,
       {} as MailService,
     );
   }

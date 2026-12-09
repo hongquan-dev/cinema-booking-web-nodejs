@@ -30,11 +30,3 @@ export function npeMessage(method: string, variable: string): string {
   return `Cannot invoke "${method}" because "${variable}" is null`;
 }
 
-/** Shared `extractPublicIdFromUrl` of MovieService / PostService. */
-export function extractPublicIdFromUrl(url: string | null, folder: string): string | null {
-  if (url == null || !url.includes(folder)) return null;
-  const partAfterFolder = url.substring(url.indexOf(folder));
-  const dot = partAfterFolder.lastIndexOf('.');
-  if (dot < 0) return null; // StringIndexOutOfBoundsException caught -> null
-  return partAfterFolder.substring(0, dot);
-}

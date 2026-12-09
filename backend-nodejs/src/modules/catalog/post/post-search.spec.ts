@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import type { CloudinaryService } from '../../../common/cloudinary.service';
+import type { StorageService } from '../../../common/storage.service';
 import type { Post } from '../../../entities/post.entity';
 import { PostService } from './post.service';
 
@@ -15,7 +15,7 @@ describe('PostService.getAllPostsPaged LIKE escaping (OWASP A05-3)', () => {
     }
     qb.getManyAndCount = jest.fn(async () => [[], 0]);
     const repo = { createQueryBuilder: jest.fn(() => qb) };
-    const service = new PostService(repo as unknown as Repository<Post>, {} as CloudinaryService);
+    const service = new PostService(repo as unknown as Repository<Post>, {} as StorageService);
     return service.getAllPostsPaged(1, 10, search, null, null).then(() => calls[0]);
   }
 

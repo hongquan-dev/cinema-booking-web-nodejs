@@ -51,9 +51,27 @@ Internet --HTTPS--> nginx :443 --+-- /            -> frontend-reactjs/dist (tĩn
 | `ADMIN_MFA_REQUIRED` | `true` | admin chưa bật MFA nhận 403 trên `/api/admin/**` |
 | `ALERT_WEBHOOK_URL` | URL webhook `https://` | bắt buộc https khi production; là bí mật |
 | `LOG_FORMAT` | `json` | quy trình xử lý sự cố (`docs/owasp/phan-ung-su-co.md`) dùng jq trên JSON |
+| `MINIO_ENDPOINT` | `http://127.0.0.1:9010` | S3 API của MinIO (chỉ nghe localhost) |
+| `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | user riêng của app, không dùng root | xem mục "Lưu ảnh (MinIO)" |
+| `MINIO_BUCKET` | `cinema-images` | |
+| `MINIO_PUBLIC_URL` | `https://cinema.example/media` | Nginx `location /media/` proxy tới bucket |
 
-Các bí mật (`JWT_SECRET`, `DB_PASSWORD`, `VNPAY_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, `CLOUDINARY_API_SECRET`,
+Các bí mật (`JWT_SECRET`, `DB_PASSWORD`, `VNPAY_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, `MINIO_SECRET_KEY`,
 `MAIL_PASSWORD`, `ALERT_WEBHOOK_URL`) lấy từ secret manager hoặc file `.env` quyền 600, không commit.
+
+## Lưu ảnh (MinIO)
+
+Ảnh (poster phim, thumbnail bài viết, avatar) lưu trên MinIO tự host, không còn dùng Cloudinary.
+1. Chạy MinIO: `cd backend-nodejs && docker compose -f docker-compose.minio.yml up -d` (đọc root user/password từ
+   `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` trong `.env`; dữ liệu ở volume `minio-data` — nhớ đưa vào backup).
+2. Production nên tách user cho app thay vì dùng root: vào console (`ssh -L 9011:127.0.0.1:9011 server`, mở
+   http://localhost:9011), tạo bucket `cinema-images` với Access Policy chỉ-đọc công khai (anonymous `download`),
+   tạo user có quyền `s3:PutObject`/`s3:DeleteObject` trên `cinema-images/*`, rồi đặt user đó vào
+   `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` của backend (root giữ riêng trong biến compose).
+   Nếu bucket chưa có, backend tự tạo kèm policy chỉ-đọc công khai ở lần upload đầu (cần quyền tạo bucket).
+3. Nginx: khối `location /media/` trong `nginx.conf.example`; `MINIO_PUBLIC_URL=https://cinema.example/media`.
+4. URL ảnh Cloudinary cũ trong DB vẫn hiển thị (CSP còn cho `res.cloudinary.com`); backend không xóa chúng khi
+   thay ảnh. Khi đã chuyển hết ảnh cũ sang MinIO thì bỏ `https://res.cloudinary.com` khỏi CSP.
 
 ## Kiểm tra bản build (A08-9)
 

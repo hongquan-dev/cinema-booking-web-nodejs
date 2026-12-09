@@ -65,7 +65,7 @@ export type SecurityEvent =
   | 'ADMIN_ACTION'
   | 'HTTP_SERVER_ERROR'
   | 'DB_ERROR_MASKED' // OWASP A10-11: database details replaced by a generic message in a 4xx body
-  | 'EXTERNAL_SERVICE_ERROR' // OWASP A10-4/A10-5: AI/Cloudinary/... call failed or timed out
+  | 'EXTERNAL_SERVICE_ERROR' // OWASP A10-4/A10-5: AI/MinIO storage/... call failed or timed out
   | 'UNHANDLED_REJECTION' // OWASP A10-10
   | 'UNCAUGHT_EXCEPTION'
   | 'AUDIT_LOG_WRITE_FAILED' // OWASP A09-3: INSERT into audit_logs failed (logged once, see audit-log.service.ts)

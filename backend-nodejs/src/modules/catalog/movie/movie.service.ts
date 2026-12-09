@@ -1,14 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Raw, Repository } from 'typeorm';
-import { CloudinaryService } from '../../../common/cloudinary.service';
+import { StorageService } from '../../../common/storage.service';
 import { isRuntimeException, wrapError } from '../../../common/errors';
 import { Page, PageRequest } from '../../../common/page';
 import { Movie } from '../../../entities/movie.entity';
-import { cloudinaryCall } from '../shared/cloudinary-errors';
 import { flush } from '../shared/hibernate';
 import {
-  extractPublicIdFromUrl,
   IllegalArgumentException,
   javaTrim,
   npeMessage,
@@ -27,7 +25,7 @@ export class MovieService {
 
   constructor(
     @InjectRepository(Movie) private readonly movieRepository: Repository<Movie>,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
   ) {}
 
   /** Copies the Jackson-bound properties onto an entity (missing ones = Movie field initializers). */
@@ -52,11 +50,11 @@ export class MovieService {
     try {
       let posterUrl: string | null = movie ? prop(movie, 'posterUrl', null) : null;
       if (file != null && file.size > 0) {
-        const uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
+        const uploaded = await this.storage.upload(file.buffer, FOLDER);
         if (movie == null) {
           throw new Error(npeMessage('com.example.cinema_booking_backend.entity.Movie.setPosterUrl(String)', 'movie'));
         }
-        posterUrl = (uploadResult.secure_url as string) ?? null;
+        posterUrl = uploaded.url;
       }
       if (movie == null) throw new Error('Entity must not be null');
 
@@ -126,15 +124,14 @@ export class MovieService {
     if (file != null && file.size > 0) {
       try {
         const oldUrl = existingMovie.posterUrl;
-        const publicId = extractPublicIdFromUrl(oldUrl, FOLDER + '/');
+        const oldKey = this.storage.keyFromUrl(oldUrl, FOLDER);
 
-        if (publicId != null) {
-          await cloudinaryCall(() => this.cloudinary.destroy(publicId));
-          this.logger.log(`Deleted old image: ${publicId}`);
+        if (oldKey != null) {
+          await this.storage.remove(oldKey);
+          this.logger.log(`Deleted old image: ${oldKey}`);
         }
 
-        const uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
-        existingMovie.posterUrl = (uploadResult.secure_url as string) ?? null;
+        existingMovie.posterUrl = (await this.storage.upload(file.buffer, FOLDER)).url;
       } catch (e) {
         if (!isRuntimeException(e)) throw wrapError('Image update failed: ', e);
         throw e;
@@ -151,14 +148,14 @@ export class MovieService {
 
     try {
       const posterUrl = movie.posterUrl;
-      const publicId = extractPublicIdFromUrl(posterUrl, FOLDER + '/');
+      const key = this.storage.keyFromUrl(posterUrl, FOLDER);
 
-      if (publicId != null) {
-        const result = await cloudinaryCall(() => this.cloudinary.destroy(publicId));
-        this.logger.log(`Cloudinary deletion result: ${result?.result ?? null}`);
+      if (key != null) {
+        await this.storage.remove(key);
+        this.logger.log(`Deleted poster: ${key}`);
       }
     } catch (e) {
-      if (!isRuntimeException(e)) throw wrapError('Error when deleting photos on Cloudinary: ', e);
+      if (!isRuntimeException(e)) throw wrapError('Error when deleting photos from storage: ', e);
       throw wrapError('System error when deleting a movie: ', e);
     }
     // JAVA-PARITY: the DELETE is flushed at commit -> FK violations (movie used by showtimes) are not wrapped

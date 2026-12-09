@@ -58,7 +58,10 @@ describe('ChatBotService timeouts (OWASP A10-2/A10-4)', () => {
 
 describe('UserService.updateAvatar (OWASP A10-5)', () => {
   const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
-  const OLD = 'https://res.cloudinary.com/demo/image/upload/v1/userAvatars/old.png';
+  const OLD_KEY = 'userAvatars/00000000-0000-4000-8000-000000000001.png';
+  const NEW_KEY = 'userAvatars/00000000-0000-4000-8000-000000000002.png';
+  const OLD = 'http://media.test/cinema-images/' + OLD_KEY;
+  const NEW = 'http://media.test/cinema-images/' + NEW_KEY;
   let calls: string[];
   let lines: string[];
   let prevSink: ReturnType<typeof setSecurityLogSink>;
@@ -74,19 +77,19 @@ describe('UserService.updateAvatar (OWASP A10-5)', () => {
         return u;
       }),
     };
-    const cloudinary = {
+    const storage = {
+      keyFromUrl: (url: string | null) => (url === OLD ? OLD_KEY : null),
       upload: jest.fn(async () => {
         calls.push('upload');
-        if (opts.uploadFails) throw new Error('Cloudinary upload timed out');
-        return { secure_url: 'https://res.cloudinary.com/demo/userAvatars/new.png', public_id: 'userAvatars/new' };
+        if (opts.uploadFails) throw new Error('Storage PUT failed: timed out');
+        return { url: NEW, key: NEW_KEY };
       }),
-      destroy: jest.fn(async (id: string) => {
-        calls.push('destroy ' + id);
-        if (opts.destroyOldFails && id === 'userAvatars/old') throw new Error('cloudinary 500');
-        return { result: 'ok' };
+      remove: jest.fn(async (key: string) => {
+        calls.push('remove ' + key);
+        if (opts.destroyOldFails && key === OLD_KEY) throw new Error('Storage DELETE failed: 500');
       }),
     };
-    const service = new UserService(repo as never, {} as never, {} as never, cloudinary as never, {} as never);
+    const service = new UserService(repo as never, {} as never, {} as never, storage as never, {} as never);
     return { service, user };
   }
 
@@ -99,8 +102,8 @@ describe('UserService.updateAvatar (OWASP A10-5)', () => {
   it('uploads and saves the new avatar before destroying the old one', async () => {
     const { service } = setup();
     const res = await service.updateAvatar('u1', { buffer: PNG, size: PNG.length });
-    expect(res.avatar).toBe('https://res.cloudinary.com/demo/userAvatars/new.png');
-    expect(calls).toEqual(['upload', 'save', 'destroy userAvatars/old']);
+    expect(res.avatar).toBe(NEW);
+    expect(calls).toEqual(['upload', 'save', 'remove ' + OLD_KEY]);
   });
 
   it('keeps the old avatar when the upload fails', async () => {
@@ -113,14 +116,14 @@ describe('UserService.updateAvatar (OWASP A10-5)', () => {
   it('removes the new upload (not the old one) when saving fails', async () => {
     const { service } = setup({ saveFails: true });
     await expect(service.updateAvatar('u1', { buffer: PNG, size: PNG.length })).rejects.toThrow('db down');
-    expect(calls).toEqual(['upload', 'save', 'destroy userAvatars/new']);
+    expect(calls).toEqual(['upload', 'save', 'remove ' + NEW_KEY]);
   });
 
   it('succeeds and logs when the old image cannot be removed', async () => {
     const { service } = setup({ destroyOldFails: true });
     await expect(service.updateAvatar('u1', { buffer: PNG, size: PNG.length })).resolves.toBeDefined();
     expect(lines.map((l) => JSON.parse(l))).toEqual([
-      expect.objectContaining({ event: 'EXTERNAL_SERVICE_ERROR', service: 'cloudinary', action: 'destroy' }),
+      expect.objectContaining({ event: 'EXTERNAL_SERVICE_ERROR', service: 'storage', action: 'remove' }),
     ]);
   });
 

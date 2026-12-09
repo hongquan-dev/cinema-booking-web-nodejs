@@ -186,7 +186,7 @@ export class UserController {
       const updatedUser = await this.userService.updateAvatar(id, part);
       return ResponseEntity.ok({ data: updatedUser, message: 'Avatar updated successfully' });
     } catch (e) {
-      // OWASP A10-11: only business errors are shown; Cloudinary/DB failures -> 500 generic (SpringErrorFilter)
+      // OWASP A10-11: only business errors are shown; storage/DB failures -> 500 generic (SpringErrorFilter)
       if (isIllegalArgument(e)) return ResponseEntity.badRequest({ message: 'Update avatar failed: ' + clientMessage(e, javaMessageOf) });
       throw e;
     }

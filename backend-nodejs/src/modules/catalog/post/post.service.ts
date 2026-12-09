@@ -1,15 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CloudinaryService } from '../../../common/cloudinary.service';
+import { StorageService } from '../../../common/storage.service';
 import { isRuntimeException, wrapError } from '../../../common/errors';
 import { Page, PageRequest } from '../../../common/page';
 import type { PostCategory, PostStatus } from '../../../entities/enums';
 import { Post } from '../../../entities/post.entity';
-import { cloudinaryCall } from '../shared/cloudinary-errors';
 import { flush } from '../shared/hibernate';
 import {
-  extractPublicIdFromUrl,
   IllegalArgumentException,
   javaTrim,
   npeMessage,
@@ -25,7 +23,7 @@ const FOLDER = 'postThumbnails';
 export class PostService {
   constructor(
     @InjectRepository(Post) private readonly postRepository: Repository<Post>,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
   ) {}
 
   /** @Transactional savePostWithThumbnail(Post post, MultipartFile file) — only IOException is caught */
@@ -34,7 +32,7 @@ export class PostService {
     if (file != null && file.size > 0) {
       let uploadResult;
       try {
-        uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
+        uploadResult = await this.storage.upload(file.buffer, FOLDER);
       } catch (e) {
         if (!isRuntimeException(e)) throw wrapError('Thumbnail upload failed: ', e);
         throw e;
@@ -42,7 +40,7 @@ export class PostService {
       if (post == null) {
         throw new Error(npeMessage('com.example.cinema_booking_backend.entity.Post.setThumbnailUrl(String)', 'post'));
       }
-      thumbnailUrl = (uploadResult.secure_url as string) ?? null;
+      thumbnailUrl = uploadResult.url;
     }
     if (post == null) throw new Error('Entity must not be null');
 
@@ -122,13 +120,12 @@ export class PostService {
     if (file != null && file.size > 0) {
       try {
         const oldUrl = existingPost.thumbnailUrl;
-        const publicId = extractPublicIdFromUrl(oldUrl, FOLDER + '/');
-        if (publicId != null) {
-          await cloudinaryCall(() => this.cloudinary.destroy(publicId));
+        const oldKey = this.storage.keyFromUrl(oldUrl, FOLDER);
+        if (oldKey != null) {
+          await this.storage.remove(oldKey);
         }
 
-        const uploadResult = await cloudinaryCall(() => this.cloudinary.upload(file.buffer, { folder: FOLDER }));
-        existingPost.thumbnailUrl = (uploadResult.secure_url as string) ?? null;
+        existingPost.thumbnailUrl = (await this.storage.upload(file.buffer, FOLDER)).url;
       } catch (e) {
         if (!isRuntimeException(e)) throw wrapError('Thumbnail update failed: ', e);
         throw e;
@@ -141,12 +138,12 @@ export class PostService {
   async deletePost(id: string): Promise<void> {
     const post = await this.getPostById(id);
     try {
-      const publicId = extractPublicIdFromUrl(post.thumbnailUrl, FOLDER + '/');
-      if (publicId != null) {
-        await cloudinaryCall(() => this.cloudinary.destroy(publicId));
+      const key = this.storage.keyFromUrl(post.thumbnailUrl, FOLDER);
+      if (key != null) {
+        await this.storage.remove(key);
       }
     } catch (e) {
-      if (!isRuntimeException(e)) throw wrapError('Failed to delete image from Cloudinary: ', e);
+      if (!isRuntimeException(e)) throw wrapError('Failed to delete image from storage: ', e);
       throw e;
     }
     await flush('delete', 'posts', () => this.postRepository.delete({ id }));

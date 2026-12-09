@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DataSource, In, Repository } from 'typeorm';
-import { CloudinaryService } from '../../../common/cloudinary.service';
+import { StorageService } from '../../../common/storage.service';
 import { AuthException, messageOf, wrapError } from '../../../common/errors';
 import { escapeHtml } from '../../../common/html';
 import { isImageContent } from '../../../common/image-content';
@@ -26,6 +26,8 @@ import { LIKE_ESCAPE, likeContainingOrNull } from '../../../common/sql-like';
 export function isAvatarImage(buf: Buffer | null | undefined): boolean {
   return isImageContent(buf, ['jpeg', 'png', 'webp']); // shared check (common/image-content.ts), no GIF avatars
 }
+
+const AVATAR_FOLDER = 'userAvatars';
 
 export interface UploadedPart {
   buffer: Buffer;
@@ -76,7 +78,7 @@ export class UserService {
     @InjectRepository(User) private readonly userRepository: Repository<User>,
     @InjectRepository(VerificationToken) private readonly tokenRepository: Repository<VerificationToken>,
     @InjectDataSource() private readonly dataSource: DataSource,
-    private readonly cloudinary: CloudinaryService,
+    private readonly storage: StorageService,
     private readonly mailService: MailService,
   ) {}
 
@@ -235,33 +237,24 @@ export class UserService {
     if (file.size > appConfig.maxFileSizeBytes) throw new JavaIllegalArgumentException('File is too large');
     if (!isAvatarImage(file.buffer)) throw new JavaIllegalArgumentException('Only JPEG, PNG or WebP images are allowed');
 
-    const oldPublicId = user.avatar != null ? this.extractPublicIdFromUrl(user.avatar) : null;
+    const oldKey = this.storage.keyFromUrl(user.avatar, AVATAR_FOLDER);
 
-    const uploadResult = await this.cloudinary.upload(file.buffer, { folder: 'userAvatars' }); // 1. new image
-    user.avatar = (uploadResult as any).secure_url ?? null;
+    const uploaded = await this.storage.upload(file.buffer, AVATAR_FOLDER); // 1. new image
+    user.avatar = uploaded.url;
     let savedUser: User;
     try {
       savedUser = await this.userRepository.save(user); // 2. save
     } catch (e) {
-      await this.cloudinary.destroy(uploadResult.public_id, {}).catch(() => undefined); // undo 1.
+      await this.storage.remove(uploaded.key).catch(() => undefined); // undo 1.
       throw translateSqlError(e, HIBERNATE_SQL.updateUser);
     }
-    if (oldPublicId != null && oldPublicId !== uploadResult.public_id) {
+    if (oldKey != null && oldKey !== uploaded.key) {
       // 3. clean up the old image; failure is logged, the request still succeeds
-      await this.cloudinary.destroy(oldPublicId, {}).catch((e) =>
-        securityLog('EXTERNAL_SERVICE_ERROR', { outcome: 'error', service: 'cloudinary', action: 'destroy', publicId: oldPublicId, error: messageOf(e) }),
+      await this.storage.remove(oldKey).catch((e) =>
+        securityLog('EXTERNAL_SERVICE_ERROR', { outcome: 'error', service: 'storage', action: 'remove', key: oldKey, error: messageOf(e) }),
       );
     }
     return mapToUserResponse(savedUser);
-  }
-
-  private extractPublicIdFromUrl(url: string | null): string | null {
-    if (url == null || !url.includes('userAvatars/')) return null;
-    const partAfterFolder = url.substring(url.indexOf('userAvatars/'));
-    const dot = partAfterFolder.lastIndexOf('.');
-    // JAVA-PARITY: substring(0, -1) throws StringIndexOutOfBoundsException -> caught -> null
-    if (dot < 0) return null;
-    return partAfterFolder.substring(0, dot);
   }
 
   /** @Transactional: token delete + insert are rolled back when sending the mail fails. */

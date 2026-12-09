@@ -1,5 +1,5 @@
 import type { DataSource, Repository } from 'typeorm';
-import type { CloudinaryService } from '../../../common/cloudinary.service';
+import type { StorageService } from '../../../common/storage.service';
 import type { MailService } from '../../../common/mail.service';
 import { setSecurityLogSink } from '../../../common/security-log';
 import type { User } from '../../../entities/user.entity';
@@ -29,7 +29,7 @@ function makeController() {
     userRepository as unknown as Repository<User>,
     {} as Repository<VerificationToken>,
     {} as DataSource,
-    {} as CloudinaryService,
+    {} as StorageService,
     {} as MailService,
   );
   return { controller: new MeController(service), service, userRepository, alice };

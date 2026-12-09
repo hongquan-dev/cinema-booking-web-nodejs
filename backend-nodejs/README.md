@@ -38,13 +38,23 @@ rồi khởi động lại `pnpm dev`.
 | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USERNAME` `DB_PASSWORD` | `spring.datasource.*` |
 | `DB_LOGGING` | `spring.jpa.show-sql` |
 | `MAX_FILE_SIZE_MB` | `spring.servlet.multipart.max-file-size` |
-| `CLOUDINARY_CLOUD_NAME` `CLOUDINARY_API_KEY` `CLOUDINARY_API_SECRET` | `cloudinary.*` |
+| `MINIO_ENDPOINT` `MINIO_REGION` `MINIO_ACCESS_KEY` `MINIO_SECRET_KEY` `MINIO_BUCKET` `MINIO_PUBLIC_URL` | (không có — thay `cloudinary.*`; lưu ảnh trên MinIO, xem dưới) |
 | `VNPAY_URL` `VNPAY_TMN_CODE` `VNPAY_HASH_SECRET` `VNPAY_RETURN_URL` | `vnpay.*` |
 | `MAIL_HOST` `MAIL_PORT` `MAIL_USERNAME` `MAIL_PASSWORD` | `spring.mail.*` |
 
-Các biến Cloudinary / VNPay / Mail hiện là **giá trị giả** (`TODO_...`). Code đã đầy đủ;
-điền giá trị thật vào `.env` rồi khởi động lại là các chức năng upload ảnh, thanh toán,
-gửi email xác minh hoạt động.
+Các biến VNPay / Mail hiện là **giá trị giả** (`TODO_...`). Code đã đầy đủ;
+điền giá trị thật vào `.env` rồi khởi động lại là các chức năng thanh toán, gửi email xác minh hoạt động.
+
+## Lưu ảnh: MinIO (thay Cloudinary)
+Poster phim (`moviePosters/`), thumbnail bài viết (`postThumbnails/`), avatar (`userAvatars/`) lưu trên MinIO
+(S3-compatible) qua `src/common/storage.service.ts` — client S3 tự viết (ký SigV4, không SDK: gói `minio`
+kéo theo phụ thuộc có lỗ hổng high làm fail `npm audit` trong CI).
+```bash
+docker compose -f docker-compose.minio.yml up -d      # S3 API :9010, console :9011 (chỉ 127.0.0.1)
+STORAGE_IT=1 npx jest storage.service                 # test tích hợp với MinIO thật
+```
+Object có key `<folder>/<uuid>.<ext>`, URL lưu trong DB là `${MINIO_PUBLIC_URL}/<key>`; bucket được tự tạo
+với policy chỉ-đọc công khai ở lần upload đầu. Deploy: xem mục "Lưu ảnh (MinIO)" trong `deploy/README.md`.
 
 ## Cấu trúc
 Xem [PORTING.md](PORTING.md) — bảng ánh xạ Java → Node và các quy ước giữ tương thích API.

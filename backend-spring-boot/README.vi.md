@@ -1,5 +1,7 @@
 # Hệ thống Đặt vé Xem phim tích hợp AI Chatbot (Cinema Booking System)
 
+> **NGỪNG SỬ DỤNG:** backend Spring Boot này không còn được dùng. Backend đang chạy là [`backend-nodejs/`](../backend-nodejs/) (NestJS, lưu ảnh trên MinIO thay Cloudinary). Chỉ giữ lại để tham khảo.
+
 *[Read the English version here](README.md)*
 
 Chào mừng bạn đến với **Hệ thống Đặt vé Xem phim tích hợp AI Chatbot (Cinema Booking System)**! Đây là một ứng dụng web full-stack được thiết kế để quản lý và đặt vé xem phim, tích hợp hệ thống AI Chatbot thông minh sử dụng Python nhằm hỗ trợ khách hàng và gợi ý phim dựa trên sở thích người dùng.

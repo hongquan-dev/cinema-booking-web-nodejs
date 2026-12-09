@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import type { DataSource, Repository } from 'typeorm';
 import type { JwtUtil } from '../../../auth/jwt.util';
-import type { CloudinaryService } from '../../../common/cloudinary.service';
+import type { StorageService } from '../../../common/storage.service';
 import type { MailService } from '../../../common/mail.service';
 import { checkPasswordPolicy } from '../../../common/validation';
 import type { User } from '../../../entities/user.entity';
@@ -184,7 +184,7 @@ describe('change password: server-side policy (OWASP A07-3)', () => {
       userRepository as unknown as Repository<User>,
       {} as Repository<VerificationToken>,
       {} as DataSource,
-      {} as CloudinaryService,
+      {} as StorageService,
       {} as MailService,
     );
     await expect(service.changePassword('alice', { oldPassword: PASSWORD, newPassword: '1234567' })).rejects.toThrow(

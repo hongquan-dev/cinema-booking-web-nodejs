@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import type { DataSource, Repository } from 'typeorm';
 import type { JwtUtil } from '../../../../auth/jwt.util';
-import type { CloudinaryService } from '../../../../common/cloudinary.service';
+import type { StorageService } from '../../../../common/storage.service';
 import type { MailService } from '../../../../common/mail.service';
 import { validateBody, ValidationError } from '../../../../common/validation';
 import type { User } from '../../../../entities/user.entity';
@@ -65,7 +65,7 @@ function makeUsers() {
     userRepository as unknown as Repository<User>,
     {} as Repository<VerificationToken>,
     {} as DataSource,
-    {} as CloudinaryService,
+    {} as StorageService,
     {} as MailService,
   );
   const admin = new UserController(service, {} as Repository<VerificationToken>, {} as Repository<User>);

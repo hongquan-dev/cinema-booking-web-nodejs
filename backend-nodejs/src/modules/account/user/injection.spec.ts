@@ -1,6 +1,6 @@
 import type { Response } from 'express';
 import { DataSource, QueryFailedError, Repository } from 'typeorm';
-import type { CloudinaryService } from '../../../common/cloudinary.service';
+import type { StorageService } from '../../../common/storage.service';
 import type { MailService } from '../../../common/mail.service';
 import { setSecurityLogSink } from '../../../common/security-log';
 import type { User } from '../../../entities/user.entity';
@@ -40,7 +40,7 @@ function makeService(over: { userRepository?: object; dataSource?: object; mailS
     (over.userRepository ?? {}) as Repository<User>,
     {} as Repository<VerificationToken>,
     (over.dataSource ?? {}) as DataSource,
-    {} as CloudinaryService,
+    {} as StorageService,
     (over.mailService ?? {}) as MailService,
   );
 }

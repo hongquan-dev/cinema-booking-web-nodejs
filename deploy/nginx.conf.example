@@ -91,6 +91,26 @@ server {
         add_header X-Content-Type-Options "nosniff" always;
     }
 
+    # ---- Ảnh: MinIO (backend-nodejs lưu poster/thumbnail/avatar, thay Cloudinary) ----
+    # MINIO_PUBLIC_URL=https://cinema.example/media  -> ảnh cùng origin, CSP img-src 'self' là đủ.
+    # Chỉ cho đọc object (GET/HEAD, không query string): không lộ S3 API (ghi/xóa/liệt kê) ra Internet.
+    # MinIO chạy bằng backend-nodejs/docker-compose.minio.yml (chỉ nghe 127.0.0.1:9010).
+    location /media/ {
+        limit_except GET { deny all; }          # GET bao gồm HEAD
+        if ($args) { return 404; }
+        proxy_pass http://127.0.0.1:9010/cinema-images/;   # đổi nếu MINIO_BUCKET khác
+        proxy_set_header Host 127.0.0.1:9010;
+        proxy_set_header Authorization "";
+        proxy_hide_header Server;
+        proxy_hide_header X-Amz-Request-Id;
+        proxy_hide_header X-Amz-Id-2;
+        proxy_hide_header Content-Security-Policy;
+        add_header Content-Security-Policy "default-src 'none'; sandbox" always;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Cross-Origin-Resource-Policy "same-origin" always;
+    }
+
     # Không phục vụ dotfile / source map lỡ có trong dist
     location ~ /\. { deny all; return 404; }
     location ~ \.map$ { return 404; }

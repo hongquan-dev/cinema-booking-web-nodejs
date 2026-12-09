@@ -1,5 +1,7 @@
 # Cinema Booking System Integrated with AI Chatbot
 
+> **DEPRECATED:** this Spring Boot backend is no longer used. The active backend is [`backend-nodejs/`](../backend-nodejs/) (NestJS, images on MinIO instead of Cloudinary). Kept for reference only.
+
 *[Đọc phiên bản tiếng Việt tại đây](README.vi.md)*
 
 Welcome to the **Cinema Booking System Integrated with AI Chatbot**! This is a full-stack web application designed for managing and booking movie tickets, integrated with an intelligent AI Chatbot system using Python to support customers and recommend movies based on user preferences.

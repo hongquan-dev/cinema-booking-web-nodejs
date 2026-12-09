@@ -12,7 +12,7 @@ Java source: `../backend-spring-boot/src/main/java/com/example/cinema_booking_ba
 src/
   main.ts, app.module.ts, core.module.ts, config.ts   # bootstrap (shared)
   common/      local-date-time.ts, db-columns.ts, response-entity.ts, errors.ts,
-               pipes.ts, page.ts, cloudinary.service.ts, mail.service.ts   (shared)
+               pipes.ts, page.ts, storage.service.ts, mail.service.ts   (shared)
   entities/    TypeORM entities = JPA entities, enums.ts                    (shared)
   auth/        jwt.util.ts, security.middleware.ts, current-user.decorator.ts (shared)
   modules/
@@ -37,7 +37,7 @@ registered in the group module (`catalog.module.ts`, ...). DTOs next to the feat
 | `@RequestBody Foo foo` | `@Body() body: any` then bind fields like Jackson (unknown keys ignored) |
 | `Authentication auth` / `Principal` / `@AuthenticationPrincipal User` / `SecurityContextHolder` | `@CurrentUser() user: User \| null` (`auth.getName()` = `user.username`) |
 | `@Autowired XRepository` | `@InjectRepository(X) private readonly xRepository: Repository<X>` (all entities are registered globally in `CoreModule`) |
-| `Cloudinary` bean | `CloudinaryService` (`upload(buffer, {folder})`, `destroy(publicId)`) |
+| `Cloudinary` bean | **Đã thay bằng MinIO** (khác bản Java): `StorageService` (`upload(buffer, folder)` -> `{url, key}`, `remove(key)`, `keyFromUrl(url, folder)`) |
 | `JavaMailSender` | `MailService.sendHtml(to, subject, html)` |
 | `JwtUtil` | `JwtUtil` (`auth/jwt.util.ts`) |
 | `PasswordEncoder` (BCrypt) | `bcryptjs`: `hashSync(raw, 10)`, `compareSync(raw, hash)` |
