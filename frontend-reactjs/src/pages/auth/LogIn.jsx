@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { X, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import useNotification from '../../hooks/useNotification.jsx';
 import authApi from '../../services/authApi';
 import { startSession } from '../../auth/session';
@@ -9,7 +9,7 @@ import {
     classifyLoginError, isValidOtpCode, normalizeOtp,
     LOGIN_LOCKED, LOGIN_MFA_REQUIRED, LOGIN_NETWORK, LOGIN_INVALID,
 } from '../../auth/mfaLogic';
-import bgAuth from '../../assets/background_auth.jpg';
+import AuthLayout, { authInputClass, authSubmitClass } from '../../components/auth/AuthLayout';
 
 const Login = () => {
     // State to toggle password visibility
@@ -114,27 +114,12 @@ const Login = () => {
     }
 
     return (
-        <div className="flex items-center justify-center min-h-screen p-4">
-            <div
-                className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat scale-100"
-                style={{
-                    backgroundImage: `url(${bgAuth})`,
-                    filter: 'blur(8px)'
-                }}
-            />
-
-            <div className="absolute inset-0 z-10 bg-gradient-to-br from-black/80 via-red-950/50 to-black/80 backdrop-blur-[2px]" />
-
-            {/* Modal Container: Matches the width and style of the SignUp component */}
-            <div className="relative z-20 w-full max-w-112.5 bg-[#020817] text-white rounded-xl shadow-2xl p-6 border border-gray-800">
-                <button className="absolute top-5 right-5 text-gray-400 hover:text-white transition-colors cursor-pointer"
-                    onClick={() => handleExitButton()}>
-                    <X size={20} />
-                </button>
-
-                {/* Header */}
-                <h2 className="text-lg md:text-xl font-medium mb-4 md:mb-6">Đăng nhập</h2>
-
+        <AuthLayout
+            title="Đăng nhập"
+            subtitle="Chào mừng trở lại! Đăng nhập để đặt vé."
+            onClose={handleExitButton}
+            maxWidthClass="max-w-112.5"
+        >
                 <form className="space-y-5" onSubmit={handleLogin}>
                     {/* Username Field */}
                     <div>
@@ -145,7 +130,7 @@ const Login = () => {
                             value={loginData.username}
                             onChange={handleChange}
                             placeholder="Tên đăng nhập"
-                            className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                            className={`${authInputClass}`}
                         />
                     </div>
 
@@ -164,7 +149,7 @@ const Login = () => {
                                 value={loginData.password}
                                 onChange={handleChange}
                                 placeholder="Mật khẩu"
-                                className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all pr-12"
+                                className={`${authInputClass} pr-12`}
                             />
                             <button
                                 type="button"
@@ -192,7 +177,7 @@ const Login = () => {
                                 value={otp}
                                 onChange={(e) => setOtp(e.target.value.replace(/[^\d ]/g, ''))}
                                 placeholder="123456"
-                                className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 tracking-widest focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                                className={`${authInputClass} tracking-widest`}
                             />
                             <p className="text-xs text-gray-400 mt-1">Mở ứng dụng Authenticator và nhập mã hiện tại của CinemaBooking.</p>
                         </div>
@@ -206,7 +191,7 @@ const Login = () => {
                             type="checkbox"
                             checked={loginData.rememberMe}
                             onChange={handleChange}
-                            className="h-4 w-4 ml-1 rounded border-gray-700 bg-[#0d1425] text-red-500 focus:ring-red-500 cursor-pointer"
+                            className="h-4 w-4 ml-1 rounded border-gray-700 bg-[#060b11] accent-[#f34444] cursor-pointer"
                         />
                         <label htmlFor="rememberMe" className="ml-2 block text-sm text-gray-400">
                             Nhớ mật khẩu
@@ -216,7 +201,7 @@ const Login = () => {
                     {/* Submit Button */}
                     <button
                         type="submit"
-                        className="w-full bg-linear-to-r from-red-600 to-red-400 hover:from-red-500 hover:to-red-300 text-white font-semibold py-3 px-4 rounded-full mt-2 transition-all transform active:scale-95 shadow-lg cursor-pointer"
+                        className={`${authSubmitClass} mt-2`}
                     >
                         {mfaStep ? 'Xác nhận' : 'Đăng nhập'}
                     </button>
@@ -231,8 +216,7 @@ const Login = () => {
                 </p>
 
                 {NotificationComponent}
-            </div>
-        </div>
+        </AuthLayout>
     );
 };
 

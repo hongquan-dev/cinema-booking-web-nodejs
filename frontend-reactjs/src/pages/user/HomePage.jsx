@@ -17,6 +17,7 @@ import showtimeApi from '../../services/showtimeApi';
 import movieApi from '../../services/movieApi';
 import postApi from '../../services/postApi';
 import movieShowDateApi from '../../services/movieShowDateApi';
+import { formatShowDate, localDateString, upcomingShowDates } from '../../utils/showDates';
 import cinemaApi from '../../services/cinemaApi';
 import Banner1 from '../../assets/banner/banner1.webp';
 import Banner2 from '../../assets/banner/banner2.webp';
@@ -67,38 +68,23 @@ const HomePage = () => {
     const [currentDate, setCurrentDate] = useState(null);
     const [cinemaId, setCinemaId] = useState("");
 
-    // Call API to get current show date
+    // The home page always shows today's movies (viewer's clock), whatever show dates the admin configured
     useEffect(() => {
         const fetchCurrentDate = async () => {
+            const today = localDateString();
+            let todayDate = formatShowDate(today);
             try {
                 const res = await movieShowDateApi.getAll();
                 if (res.data && res.data.length > 0) {
-                    const formattedDates = res.data.map(dateItem => {
-                        const d = new Date(dateItem.showDate);
-                        const day = d.getDate().toString().padStart(2, '0');
-                        const month = (d.getMonth() + 1).toString().padStart(2, '0');
-                        const year = d.getFullYear();
-
-                        const daysArr = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
-                        const weekday = daysArr[d.getDay()];
-
-                        return {
-                            id: dateItem.id,
-                            month: `Th. ${month}`,
-                            day: day,
-                            weekday: weekday,
-                            fullDate: dateItem.showDate,
-                            display: `${day}-${month}-${year}`,
-                            active: false
-                        };
-                    });
-
-                    localStorage.setItem('movieShowDates', JSON.stringify(formattedDates));
-                    setCurrentDate({ ...formattedDates[0], active: true });
+                    const formattedDates = res.data.map(dateItem => formatShowDate(dateItem.showDate, dateItem.id));
+                    // the showtime page reuses this list: past dates are left out
+                    localStorage.setItem('movieShowDates', JSON.stringify(upcomingShowDates(formattedDates, today)));
+                    todayDate = formattedDates.find(d => d.fullDate === today) || todayDate;
                 }
             } catch (error) {
                 console.error("Error fetching show dates:", error);
             }
+            setCurrentDate({ ...todayDate, active: true });
         };
         fetchCurrentDate();
     }, []);

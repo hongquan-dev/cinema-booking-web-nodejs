@@ -10,6 +10,7 @@ import usePendingOrder from '../../../hooks/usePendingOrder';
 import bookingApi from '../../../services/bookingApi';
 import ContentModal from '../../../components/user/common/ContentModal';
 import ticketPriceApi from '../../../services/ticketPriceApi';
+import { toPriceFormat } from '../../../utils/priceFormat';
 import defaultMoviePoster from '../../../assets/default_movie_poster.jpg';
 
 const MovieBookingPage = () => {
@@ -187,7 +188,7 @@ const MovieBookingPage = () => {
 
             try {
                 const dayType = getDayType(selectedShowtime.startTime);
-                const movieFormat = `_${selectedShowtime.format}`;
+                const movieFormat = toPriceFormat(selectedShowtime.format);
                 const startTimeStr = formatStartTime(selectedShowtime.startTime);
 
                 const seatTypes = ['STANDARD', 'VIP', 'SWEETBOX'];

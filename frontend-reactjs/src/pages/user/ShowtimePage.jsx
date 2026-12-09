@@ -4,13 +4,15 @@ import ShowtimePreviewCard from '../../components/user/card/ShowtimePreviewCard'
 import Footer from '../../components/user/navigation/Footer';
 import showtimeApi from '../../services/showtimeApi';
 import cinemaApi from '../../services/cinemaApi';
+import { upcomingShowDates } from '../../utils/showDates';
 
 const ShowtimePage = () => {
     // Get dates from localStorage or fallback to static ones
     const getInitialDates = () => {
         let savedDates = localStorage.getItem('movieShowDates');
         if (savedDates) {
-            savedDates = JSON.parse(savedDates);
+            // the list was saved on an earlier visit: drop the dates that have passed since
+            savedDates = upcomingShowDates(JSON.parse(savedDates));
         } else {
             savedDates = [
                 { id: 1, month: "Th. 01", day: "01", weekday: "Thứ hai", fullDate: "2026-01-01", display: "01-01-2026", active: false },

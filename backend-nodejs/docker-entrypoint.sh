@@ -8,7 +8,8 @@ secret() { # $1 = variable name, $2 = random bytes
   if [ ! -s "$file" ]; then
     node -e "process.stdout.write(require('crypto').randomBytes($2).toString('base64'))" > "$file"
     chmod 600 "$file"
-    echo "[backend] generated $1 (stored in the backend-secrets volume)"
+    # stderr: this function's stdout is captured as the secret value
+    echo "[backend] generated $1 (stored in the backend-secrets volume)" >&2
   fi
   cat "$file"
 }

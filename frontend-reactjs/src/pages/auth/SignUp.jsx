@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { X, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import useNotification from '../../hooks/useNotification.jsx';
 import authApi from '../../services/authApi';
 import { validatePassword } from '../../utils/passwordPolicy';
-import bgAuth from '../../assets/background_auth.jpg';
+import AuthLayout, { authInputClass, authSubmitClass } from '../../components/auth/AuthLayout';
 
 const SignUp = () => {
     const [showPassword, setShowPassword] = useState(false);
@@ -54,7 +54,7 @@ const SignUp = () => {
         }
 
         try {
-            const response = await authApi.signup({ username, email, phoneNumber, password });
+            await authApi.signup({ username, email, phoneNumber, password });
 
             const originPath = location.state?.from;
             const previousBookingData = location.state?.bookingData;
@@ -87,28 +87,13 @@ const SignUp = () => {
     }
 
     return (
-        <div className="flex items-center justify-center min-h-screen p-4">
-            <div
-                className="absolute inset-0 z-0 bg-cover bg-center bg-no-repeat scale-100"
-                style={{
-                    backgroundImage: `url(${bgAuth})`,
-                    filter: 'blur(8px)'
-                }}
-            />
-
-            <div className="absolute inset-0 z-10 bg-gradient-to-br from-black/80 via-red-950/50 to-black/80 backdrop-blur-[2px]" />
-
-            {/* Modal Container */}
-            <div className="relative w-full max-w-137.5 z-20 bg-[#020817] text-white rounded-xl shadow-2xl p-6 border border-gray-800">
+        <AuthLayout
+            title="Đăng ký"
+            subtitle="Tạo tài khoản để đặt vé và theo dõi lịch sử xem phim của bạn."
+            onClose={handleExitButton}
+            maxWidthClass="max-w-137.5"
+        >
                 {NotificationComponent}
-                <button className="absolute top-5 right-5 text-gray-400 hover:text-white transition-colors cursor-pointer"
-                    onClick={() => handleExitButton()}>
-                    <X size={20} />
-                </button>
-
-                {/* Header */}
-                <h2 className="text-lg md:text-xl font-medium mb-4 md:mb-6">Đăng ký</h2>
-
                 <form className="space-y-5" onSubmit={handleSignUp}>
                     {/* Username Field */}
                     <div>
@@ -119,7 +104,7 @@ const SignUp = () => {
                             value={formData.username}
                             onChange={handleChange}
                             placeholder="Tên đăng nhập"
-                            className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                            className={`${authInputClass}`}
                         />
                     </div>
 
@@ -132,7 +117,7 @@ const SignUp = () => {
                             value={formData.email}
                             onChange={handleChange}
                             placeholder="Email"
-                            className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                            className={`${authInputClass}`}
                         />
                     </div>
 
@@ -145,7 +130,7 @@ const SignUp = () => {
                             value={formData.phoneNumber}
                             onChange={handleChange}
                             placeholder="Số điện thoại"
-                            className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                            className={`${authInputClass}`}
                         />
                     </div>
 
@@ -160,7 +145,7 @@ const SignUp = () => {
                                     value={formData.password}
                                     onChange={handleChange}
                                     placeholder="Mật khẩu"
-                                    className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all pr-10"
+                                    className={`${authInputClass} pr-10`}
                                 />
                                 <button
                                     type="button"
@@ -181,7 +166,7 @@ const SignUp = () => {
                                     value={formData.confirmPassword}
                                     onChange={handleChange}
                                     placeholder="Xác nhận mật khẩu"
-                                    className="w-full bg-[#0d1425] border border-gray-700 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all pr-10"
+                                    className={`${authInputClass} pr-10`}
                                 />
                                 <button
                                     type="button"
@@ -198,7 +183,7 @@ const SignUp = () => {
                     {/* Submit Button */}
                     <button
                         type="submit"
-                        className="w-full bg-linear-to-r from-red-600 to-red-400 hover:from-red-500 hover:to-red-300 text-white font-semibold py-3 px-4 rounded-full mt-4 transition-all transform active:scale-95 shadow-lg cursor-pointer"
+                        className={`${authSubmitClass} mt-4`}
                     >
                         Đăng ký
                     </button>
@@ -211,8 +196,7 @@ const SignUp = () => {
                         Đăng nhập
                     </a>
                 </p>
-            </div>
-        </div>
+        </AuthLayout>
     );
 };
 
