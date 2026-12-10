@@ -153,18 +153,17 @@ class RecommendByMood:
             top_indices = final_scores.argsort()[-top_n:][::-1]
             results_list = []
             
+            # word -> column index (dict lookup instead of scanning feature_names per word)
+            vocab = self.vectorizer.vocabulary_
             for idx in top_indices:
                 row = self.df.iloc[idx]
-                movie_vec = self.tfidf_matrix[idx]
-                
+                movie_vec = self.tfidf_matrix[idx].toarray().ravel()
+
                 comparison_vector = []
                 for word_info in user_vector_analysis:
                     word = word_info['word']
-                    if word in feature_names:
-                        word_idx = np.where(feature_names == word)[0][0]
-                        movie_score = round(float(movie_vec[0, word_idx]), 4)
-                    else:
-                        movie_score = 0.0
+                    word_idx = vocab.get(word)
+                    movie_score = round(float(movie_vec[word_idx]), 4) if word_idx is not None else 0.0
                         
                     comparison_vector.append({
                         "word": word,

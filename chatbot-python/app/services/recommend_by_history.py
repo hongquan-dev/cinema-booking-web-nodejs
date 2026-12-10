@@ -34,6 +34,11 @@ class RecommendByHistory:
             self.df['description'].apply(self.clean_text)
         )
         self.tfidf_matrix = self.vectorizer.fit_transform(self.df['ai_soup'])
+        # Cleaned columns for the per-request boosts in recommend_based_on_history
+        self.df['_title_clean'] = self.df['title'].apply(self.clean_text)
+        self.df['_director_clean'] = self.df['director'].apply(self.clean_text)
+        self.df['_cast_clean'] = self.df['cast_members'].apply(self.clean_text)
+        self.df['_genre_lower'] = self.df['genre'].astype(str).str.lower()
         print(f"--- AI History Engine: Semantic DNA Ready ---")
 
     def get_watched_history(self):
@@ -111,44 +116,40 @@ class RecommendByHistory:
             raw_content_scores = cosine_sim.copy()
             final_scores = cosine_sim.copy()
 
-            watched_titles = [self.clean_text(t) for t in history_df['movie_name'].tolist()]
+            watched_titles = {self.clean_text(t) for t in history_df['movie_name'].tolist()}
 
-            for idx, row in self.df.iterrows():
-                current_title = self.clean_text(row['title'])
-                
-                if current_title in watched_titles:
-                    final_scores[idx] = -1.0
-                    continue
+            # Boosts computed per column (cleaned columns are built once in load_data) instead of a per-row loop
+            def contains_any(col, needles):
+                mask = np.zeros(len(self.df), dtype=bool)
+                for n in needles:
+                    mask |= col.str.contains(n, regex=False).to_numpy()
+                return mask
 
-                if any(self.clean_text(d) in self.clean_text(row.get('director', '')) for d in top_directors):
-                    final_scores[idx] *= 1.5
-                
-                if any(self.clean_text(a) in self.clean_text(row.get('cast_members', '')) for a in top_actors):
-                    final_scores[idx] *= 1.3
-                
-                if any(g.lower() in str(row['genre']).lower() for g in top_genres):
-                    final_scores[idx] *= 1.2
+            director_hit = contains_any(self.df['_director_clean'], [self.clean_text(d) for d in top_directors])
+            actor_hit = contains_any(self.df['_cast_clean'], [self.clean_text(a) for a in top_actors])
+            genre_hit = contains_any(self.df['_genre_lower'], [g.lower() for g in top_genres])
+            vote = self.df['vote_average'].to_numpy(dtype=float)
 
-                if row['vote_average'] < 5.5:
-                    final_scores[idx] *= 0.5
-                elif row['vote_average'] > 8.0:
-                    final_scores[idx] *= 1.2
+            final_scores *= np.where(director_hit, 1.5, 1.0)
+            final_scores *= np.where(actor_hit, 1.3, 1.0)
+            final_scores *= np.where(genre_hit, 1.2, 1.0)
+            final_scores *= np.where(vote < 5.5, 0.5, np.where(vote > 8.0, 1.2, 1.0))
+            final_scores[self.df['_title_clean'].isin(watched_titles).to_numpy()] = -1.0
 
             top_indices = final_scores.argsort()[-top_n:][::-1]
             results_list = []
             
+            # word -> column index (dict lookup; scanning feature_names per word took ~25s on 1 CPU)
+            vocab = self.vectorizer.vocabulary_
             for idx in top_indices:
                 row = self.df.iloc[idx]
-                movie_vec = self.tfidf_matrix[idx]
-                
+                movie_vec = self.tfidf_matrix[idx].toarray().ravel()
+
                 comparison_vector = []
                 for word_info in user_vector_analysis:
                     word = word_info['word']
-                    if word in feature_names:
-                        word_idx = np.where(feature_names == word)[0][0]
-                        movie_score = round(float(movie_vec[0, word_idx]), 4)
-                    else:
-                        movie_score = 0.0
+                    word_idx = vocab.get(word)
+                    movie_score = round(float(movie_vec[word_idx]), 4) if word_idx is not None else 0.0
                         
                     comparison_vector.append({
                         "word": word,

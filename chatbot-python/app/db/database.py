@@ -5,7 +5,9 @@ from dotenv import load_dotenv
 import psycopg2
 from app.core.config import Config
 
-engine = create_engine(Config.DATABASE_URL)
+# pool_pre_ping: replace pooled connections the server closed meanwhile (else the next query fails once with
+# "Can't reconnect until invalid transaction is rolled back" and the history looks empty)
+engine = create_engine(Config.DATABASE_URL, pool_pre_ping=True)
 
 # Get database connection
 def get_db_connection():

@@ -83,18 +83,19 @@ class RecommendByDescription:
             top_indices = final_scores.argsort()[-top_n:][::-1]
             results_list = []
             
+            # word -> column index (dict lookup instead of scanning feature_names per word)
+            vocab = self.vectorizer.vocabulary_
             for idx in top_indices:
                 row = self.df.iloc[idx]
-                movie_vec = self.tfidf_matrix[idx]
-                
+                movie_vec = self.tfidf_matrix[idx].toarray().ravel()
+
                 comparison_vector = []
                 for word_info in user_vector_analysis:
                     word = word_info['word']
-                    word_idx = np.where(feature_names == word)[0][0]
                     comparison_vector.append({
                         "word": word,
                         "user_score": word_info['score'],
-                        "movie_score": round(float(movie_vec[0, word_idx]), 4)
+                        "movie_score": round(float(movie_vec[vocab[word]]), 4)
                     })
 
                 results_list.append({
