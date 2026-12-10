@@ -55,6 +55,8 @@ Một subagent mới rà lại code theo `docs/owasp/` mà không đọc handoff
 | + | A01 | (kiểm tra VPS 10/12/2026) `GET /media/` liệt kê mọi key của bucket ảnh (avatar, ảnh bài chưa đăng): policy đặt tay `mc anonymous set download` có `s3:ListBucket` | `storage.service.ts` áp lại policy chỉ `s3:GetObject` khi khởi động (cả bucket đã có); nginx trả 404 cho `/media/…/` |
 | + | A02 | (kiểm tra VPS 10/12/2026) HSTS chỉ có trên `/api` (helmet); trang SPA chỉ có CSP dạng `<meta>` (không có `frame-ancestors`), thiếu `Permissions-Policy` | Caddy gửi HSTS cho mọi phản hồi, bỏ `Via`/`Server` (`deploy/Caddyfile.example`); `nginx.docker.conf` gửi CSP header + `Permissions-Policy` |
 | + | A02 | (kiểm tra VPS 10/12/2026) CORS production vẫn cho `http://localhost:5173` (ghi cứng trong `docker-compose.yml`); chatbot `allow_origins=["*"]` | biến `CORS_ORIGINS` trong `.env` gốc (production = đúng domain); bỏ CORSMiddleware của chatbot (chỉ backend gọi) |
+| + | A03 | (kiểm tra VPS 10/12/2026) 55 gói Python của chatbot không được audit/Dependabot, không có hash; image nền theo tag không làm mới (`nginx:1.28` đã ngừng cập nhật từ 03/2026); không theo dõi image Docker | `requirements.lock.txt` có hash + `pip install --require-hashes`; job `chatbot-python` (pip-audit) trong CI; Dependabot `pip`, `docker`, `docker-compose`; image ghim theo digest, web lên `nginx:1.30` |
+| + | A03 | (kiểm tra VPS 10/12/2026) hệ điều hành VPS không tự vá (`APT::Periodic` = 0), kernel 6.8.0-31 từ 04/2024; image MinIO `bitnamilegacy` đóng băng (upstream ngừng phát hành 10/2025) | triển khai: xem `con-lai-trien-khai.md` mục A03-B6, A03-B7 |
 
 ---
 Các bảng dưới đây là **trạng thái lúc bắt đầu** đợt 2 (trước P1).

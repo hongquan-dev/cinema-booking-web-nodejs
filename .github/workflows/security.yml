@@ -78,6 +78,27 @@ jobs:
           name: sbom-frontend-reactjs
           path: frontend-reactjs/sbom.cdx.json
 
+  chatbot-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: chatbot-python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pip-audit (own venv, runner Python)
+        run: python3 -m venv /tmp/pa && /tmp/pa/bin/pip install --disable-pip-version-check -q pip-audit==2.10.1
+      # Every pin must carry hashes (the Dockerfile installs with --require-hashes too).
+      # PYSEC-2022-252 is ignored on purpose: it records the 2022 takeover of the deep-translator PyPI account, whose
+      # malicious releases (1.8.4/1.8.5) were removed from PyPI; it lists no fixed version, so every later release is
+      # flagged. 1.11.4 was published by the maintainer after recovery (2023-06) and its file hashes are pinned.
+      - name: Audit dependencies (lock file, hashes required)
+        run: /tmp/pa/bin/pip-audit -r requirements.lock.txt --require-hashes --disable-pip --ignore-vuln PYSEC-2022-252
+      - name: Byte-compile app
+        run: python3 -m compileall -q app
+
   # OWASP A08-9: build provenance (SLSA) cho bản build sẽ triển khai. Chỉ chạy khi push lên main, sau khi hai job
   # trên đã qua; chỉ job này có quyền xin OIDC token (id-token) và ghi attestation.
   # Kiểm tra trước khi triển khai (tải artifact "dist-attested" về):

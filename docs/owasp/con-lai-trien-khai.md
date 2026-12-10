@@ -79,6 +79,22 @@
 - **Việc cần làm:** bảo vệ nhánh `main`: bắt buộc PR, bắt buộc các job `backend-nodejs` và `frontend-reactjs` của workflow `security`, không cho force-push.
 - **Kiểm tra:** PR có check đỏ thì không bấm Merge được.
 
+### A03-B6 · Vá hệ điều hành máy chủ
+- **Rủi ro:** kernel và gói hệ thống có CVE đã công bố mà không được vá (VPS 10/12/2026: kernel 6.8.0-31 từ 04/2024).
+- **Việc cần làm:** bật `unattended-upgrades` thật (`/etc/apt/apt.conf.d/20auto-upgrades`: `Update-Package-Lists "1"`,
+  `Unattended-Upgrade "1"`); kernel mới chỉ có qua `apt full-upgrade` và chỉ chạy sau khi **khởi động lại** (chọn giờ ít
+  khách; container có `restart: unless-stopped`, Caddy được `enable` nên tự lên lại).
+- **Kiểm tra:** `apt list --upgradable` không còn gói `-security`; `uname -r` = bản `linux-image-generic` đã cài;
+  `/var/run/reboot-required` không tồn tại.
+
+### A03-B7 · Image MinIO hết hỗ trợ
+- **Rủi ro:** MinIO ngừng phát hành image Docker từ 10/2025 và đã archive repo; `bitnamilegacy/minio` là bản đóng băng,
+  không còn bản vá. Đang giảm thiểu: MinIO chỉ nghe 127.0.0.1, Internet chỉ tới được GET object qua nginx (`/media/`),
+  policy ẩn danh chỉ `s3:GetObject`.
+- **Việc cần làm (chọn một):** image MinIO do bên khác build lại và còn cập nhật (ví dụ Chainguard, bản miễn phí chỉ có
+  tag `latest`), hoặc chuyển sang kho S3 tương thích còn phát triển (Garage, SeaweedFS…). `storage.service.ts` chỉ dùng
+  S3 API chuẩn (PUT/DELETE object, HEAD/PUT bucket, bucket policy). Cần chép dữ liệu `cinema-images` sang kho mới.
+
 ## A04 – Cryptographic Failures
 
 ### A04-3 · Quản lý khóa bí mật

@@ -23,3 +23,27 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # chatbot: requirements.txt + requirements.lock.txt (hash-pinned; Dependabot updates the hashes too)
+  - package-ecosystem: pip
+    directory: /chatbot-python
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base images are pinned by digest (FROM image:tag@sha256:...): these PRs bring the rebuilt images with OS fixes
+  - package-ecosystem: docker
+    directories: [/backend-nodejs, /frontend-reactjs, /chatbot-python]
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose # postgres, minio
+    directory: /
+    schedule:
+      interval: weekly

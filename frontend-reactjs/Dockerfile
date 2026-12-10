@@ -1,7 +1,7 @@
 # frontend-reactjs (Vite + React). Built by the root docker-compose.yml.
 #   target "dev"  : Vite dev server with hot reload (source mounted by docker-compose.dev.yml)
 #   target "prod" : static build served by Nginx, which also proxies /api (backend) and /media (MinIO) (default)
-FROM node:22-bookworm-slim AS deps
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS deps
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -20,7 +20,7 @@ ENV VITE_API_URL=$VITE_API_URL VITE_ALLOW_INSECURE_API=$VITE_ALLOW_INSECURE_API
 COPY . .
 RUN pnpm build
 
-FROM nginx:1.28-alpine AS prod
+FROM nginx:1.30-alpine@sha256:839a46320b970364a4b36235bc6460ebd59ef390e04aee23c55ade270301fc5c AS prod
 COPY nginx.docker.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
