@@ -98,6 +98,7 @@ server {
     location /media/ {
         limit_except GET { deny all; }          # GET bao gồm HEAD
         if ($args) { return 404; }
+        if ($uri ~ "/$") { return 404; }        # A01: "/media/" = liệt kê bucket
         proxy_pass http://127.0.0.1:9010/cinema-images/;   # đổi nếu MINIO_BUCKET khác
         proxy_set_header Host 127.0.0.1:9010;
         proxy_set_header Authorization "";

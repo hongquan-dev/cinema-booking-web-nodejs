@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { createHash, createHmac, randomUUID } from 'crypto';
 import { appConfig } from '../config';
 import { detectImageType, ImageType } from './image-content';
@@ -37,7 +37,7 @@ const hmac = (key: string | Buffer, data: string) => createHmac('sha256', key).u
 const rfc3986 = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 
 @Injectable()
-export class StorageService {
+export class StorageService implements OnApplicationBootstrap {
   private readonly logger = new Logger('StorageService');
   private bucketReady: Promise<void> | null = null;
 
@@ -78,10 +78,15 @@ export class StorageService {
     return `${appConfig.storage.publicUrl.replace(/\/+$/, '')}/${key}`;
   }
 
-  /** Creates the bucket with an anonymous read-only policy on first use (an existing bucket is left as is). */
+  /** At startup: make sure the bucket and its policy are right before anyone browses /media (failure only logs). */
+  onApplicationBootstrap(): void {
+    this.ensureBucket().catch((e) => this.logger.warn(`Bucket check failed, retried on the next upload: ${messageOf(e)}`));
+  }
+
+  /** Creates the bucket if missing and (re)applies the anonymous policy, once per process. */
   private ensureBucket(): Promise<void> {
     if (!this.bucketReady) {
-      this.bucketReady = this.createBucketIfMissing().catch((e) => {
+      this.bucketReady = this.prepareBucket().catch((e) => {
         this.bucketReady = null; // retry on the next upload
         throw e;
       });
@@ -89,17 +94,21 @@ export class StorageService {
     return this.bucketReady;
   }
 
-  private async createBucketIfMissing(): Promise<void> {
+  private async prepareBucket(): Promise<void> {
     const bucket = appConfig.storage.bucket;
     const head = await this.request('HEAD', `/${bucket}`, '', undefined, {}, [404]);
-    if (head.status !== 404) return;
-    await this.request('PUT', `/${bucket}`);
+    if (head.status === 404) {
+      await this.request('PUT', `/${bucket}`);
+      this.logger.log(`Created bucket "${bucket}"`);
+    }
+    // OWASP A01: anonymous users may read an object by its exact key, never list the bucket. Applied to an
+    // existing bucket too, so a broader policy set by hand (e.g. `mc anonymous set download`, which adds
+    // s3:ListBucket and exposes every key under /media/) is replaced.
     const policy = JSON.stringify({
       Version: '2012-10-17',
       Statement: [{ Effect: 'Allow', Principal: { AWS: ['*'] }, Action: ['s3:GetObject'], Resource: [`arn:aws:s3:::${bucket}/*`] }],
     });
     await this.request('PUT', `/${bucket}`, 'policy=', Buffer.from(policy), { 'content-type': 'application/json' });
-    this.logger.log(`Created bucket "${bucket}" (public read-only)`);
   }
 
   /** One SigV4-signed path-style request. Non-2xx statuses (except `allow`) throw StorageException. */

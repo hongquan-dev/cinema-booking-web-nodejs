@@ -40,7 +40,7 @@ describe('StorageService (unit)', () => {
     expect(res.key).toMatch(/^moviePosters\/[0-9a-f-]{36}\.png$/);
     expect(res.url).toBe('https://cinema.example/media/' + res.key);
 
-    const put = fetchMock.mock.calls.find(([, init]) => init.method === 'PUT');
+    const put = fetchMock.mock.calls.find(([url, init]) => init.method === 'PUT' && url.pathname.endsWith(res.key));
     expect(String(put[0])).toBe(`http://minio.test:9010/cinema-images/${res.key}`);
     expect(put[1].headers['content-type']).toBe('image/png');
     expect(put[1].headers.authorization).toMatch(
@@ -61,6 +61,29 @@ describe('StorageService (unit)', () => {
     expect(calls).toContain('PUT /cinema-images?policy=');
     const policyCall = fetchMock.mock.calls.find(([url]) => url.search === '?policy=');
     expect(JSON.parse(policyCall[1].body.toString()).Statement[0]).toMatchObject({ Action: ['s3:GetObject'], Resource: ['arn:aws:s3:::cinema-images/*'] });
+  });
+
+  it('re-applies the object-read-only policy to an existing bucket at startup (no anonymous listing)', async () => {
+    const s = new StorageService();
+    s.onApplicationBootstrap();
+    await s.upload(PNG, 'moviePosters'); // waits for the startup check, which is not repeated
+    const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url.pathname}${url.search}`);
+    expect(calls.filter((c) => c.startsWith('HEAD'))).toHaveLength(1);
+    expect(calls).not.toContain('PUT /cinema-images'); // bucket exists: not recreated
+    const policies = fetchMock.mock.calls.filter(([url]) => url.search === '?policy=');
+    expect(policies).toHaveLength(1);
+    const statements = JSON.parse(policies[0][1].body.toString()).Statement;
+    expect(statements).toEqual([expect.objectContaining({ Action: ['s3:GetObject'] })]);
+    expect(JSON.stringify(statements)).not.toContain('ListBucket');
+  });
+
+  it('a failed startup check only logs and is retried on the next upload', async () => {
+    fetchMock.mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }));
+    const s = new StorageService();
+    s.onApplicationBootstrap();
+    await new Promise((r) => setImmediate(r));
+    await expect(s.upload(PNG, 'moviePosters')).resolves.toMatchObject({ key: expect.stringMatching(/^moviePosters\//) });
+    expect(fetchMock.mock.calls.filter(([url]) => url.search === '?policy=')).toHaveLength(1);
   });
 
   it('refuses non-image content and unknown keys without calling the server', async () => {

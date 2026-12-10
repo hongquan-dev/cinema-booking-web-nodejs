@@ -52,6 +52,7 @@ Một subagent mới rà lại code theo `docs/owasp/` mà không đọc handoff
 | 14 | A06 | tăng `token_version` không nguyên tử | P8a: `UPDATE … RETURNING` |
 | 15 | A10 | refresh trả lỗi phân biệt | P8a: thông điệp chung |
 | + | A01 | (phát hiện khi P8b kiểm thêm) GET `/api/admin/posts` lộ bài DRAFT/HIDDEN cho khách | P8b: khách chỉ thấy PUBLISHED |
+| + | A01 | (kiểm tra VPS 10/12/2026) `GET /media/` liệt kê mọi key của bucket ảnh (avatar, ảnh bài chưa đăng): policy đặt tay `mc anonymous set download` có `s3:ListBucket` | `storage.service.ts` áp lại policy chỉ `s3:GetObject` khi khởi động (cả bucket đã có); nginx trả 404 cho `/media/…/` |
 
 ---
 Các bảng dưới đây là **trạng thái lúc bắt đầu** đợt 2 (trước P1).
