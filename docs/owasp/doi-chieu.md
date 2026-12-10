@@ -53,6 +53,8 @@ Một subagent mới rà lại code theo `docs/owasp/` mà không đọc handoff
 | 15 | A10 | refresh trả lỗi phân biệt | P8a: thông điệp chung |
 | + | A01 | (phát hiện khi P8b kiểm thêm) GET `/api/admin/posts` lộ bài DRAFT/HIDDEN cho khách | P8b: khách chỉ thấy PUBLISHED |
 | + | A01 | (kiểm tra VPS 10/12/2026) `GET /media/` liệt kê mọi key của bucket ảnh (avatar, ảnh bài chưa đăng): policy đặt tay `mc anonymous set download` có `s3:ListBucket` | `storage.service.ts` áp lại policy chỉ `s3:GetObject` khi khởi động (cả bucket đã có); nginx trả 404 cho `/media/…/` |
+| + | A02 | (kiểm tra VPS 10/12/2026) HSTS chỉ có trên `/api` (helmet); trang SPA chỉ có CSP dạng `<meta>` (không có `frame-ancestors`), thiếu `Permissions-Policy` | Caddy gửi HSTS cho mọi phản hồi, bỏ `Via`/`Server` (`deploy/Caddyfile.example`); `nginx.docker.conf` gửi CSP header + `Permissions-Policy` |
+| + | A02 | (kiểm tra VPS 10/12/2026) CORS production vẫn cho `http://localhost:5173` (ghi cứng trong `docker-compose.yml`); chatbot `allow_origins=["*"]` | biến `CORS_ORIGINS` trong `.env` gốc (production = đúng domain); bỏ CORSMiddleware của chatbot (chỉ backend gọi) |
 
 ---
 Các bảng dưới đây là **trạng thái lúc bắt đầu** đợt 2 (trước P1).

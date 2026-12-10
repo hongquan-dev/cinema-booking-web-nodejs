@@ -7,6 +7,7 @@ import { checkApiUrlSecurity } from './src/config/buildChecks.js';
 // Fonts (@fontsource) and the chatbot background pattern (public/patterns) are self-hosted (OWASP A03-7).
 // blob: images are the local previews of files picked for upload. The VNPay payment page is reached
 // by a top-level navigation (window.location.href), which CSP does not restrict.
+// Changing a directive here: update the header copies in nginx.docker.conf and deploy/nginx.conf.example too.
 function buildCsp(apiUrl, { header = false } = {}) {
   let apiOrigin = '';
   try {

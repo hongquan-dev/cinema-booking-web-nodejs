@@ -1,15 +1,10 @@
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from app.api.endpoints import router as chat_router
 
 app = FastAPI(title="Movie Chatbot AI")
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"], 
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS middleware on purpose (OWASP A02): only backend-nodejs calls this service, server to server.
+# The former allow_origins=["*"] let any web page read it from a browser that can reach it (dev: 127.0.0.1:8000).
 
 app.include_router(chat_router, prefix="/api", tags=["Chat"])
 

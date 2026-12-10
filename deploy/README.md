@@ -32,7 +32,7 @@ Internet --HTTPS--> nginx :443 --+-- /            -> frontend-reactjs/dist (tĩn
 Khi chạy bằng `docker compose` ở gốc repo, chỉ cần một Caddy trên máy chủ làm cổng vào :80/:443:
 
 1. DNS: bản ghi A `@` và `www` -> IP máy chủ (không bật proxy/"bảo vệ" của nhà đăng ký, Let's Encrypt cần gọi thẳng :80).
-2. `.env` gốc: `APP_URL=https://cinema.example`, `WEB_PORT=127.0.0.1:8080` (container `web` chỉ nghe loopback: cổng
+2. `.env` gốc: `APP_URL=https://cinema.example`, `CORS_ORIGINS=https://cinema.example`, `WEB_PORT=127.0.0.1:8080` (container `web` chỉ nghe loopback: cổng
    Docker mở bỏ qua ufw), `VITE_ALLOW_INSECURE_API=` (trống), `REFRESH_COOKIE_SECURE=true`;
    `docker compose up -d --build web backend`.
 3. Cài Caddy (gói apt chính thức), chép `Caddyfile.example` vào `/etc/caddy/Caddyfile`, thay tên miền / IP,

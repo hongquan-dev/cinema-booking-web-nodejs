@@ -1,9 +1,17 @@
 # Caddy on the host in front of the Docker stack (docker-compose.yml): automatic HTTPS (Let's Encrypt).
 # /etc/caddy/Caddyfile -> replace cinema.example / SERVER_IP, then: caddy validate --config /etc/caddy/Caddyfile
-# && systemctl reload caddy. Root .env: APP_URL=https://cinema.example, WEB_PORT=127.0.0.1:8080,
-# VITE_ALLOW_INSECURE_API= (empty), REFRESH_COOKIE_SECURE=true.
+# && systemctl reload caddy. Root .env: APP_URL=https://cinema.example, CORS_ORIGINS=https://cinema.example,
+# WEB_PORT=127.0.0.1:8080, VITE_ALLOW_INSECURE_API= (empty), REFRESH_COOKIE_SECURE=true.
 
 cinema.example {
+	# OWASP A02-3: HSTS on every response (the SPA and /media too, not only the API's helmet header).
+	# defer = applied after the upstream headers, so the API's copy is replaced instead of duplicated.
+	header {
+		defer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Via
+		-Server
+	}
 	# Sets X-Forwarded-For to the client IP (incoming values are not trusted); the web container's Nginx
 	# reads it via set_real_ip_from (frontend-reactjs/nginx.docker.conf).
 	reverse_proxy 127.0.0.1:8080
