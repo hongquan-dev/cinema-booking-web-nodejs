@@ -16,6 +16,16 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   // OWASP A07-9
   MFA_REQUIRED: "Vui lòng nhập mã xác thực 6 số từ ứng dụng Authenticator",
   MFA_SETUP_REQUIRED: "Tài khoản quản trị cần bật xác thực hai bước trước khi tiếp tục",
+  // Counter check-in (CheckinErrorCode)
+  CHECKIN_ORDER_NOT_FOUND: "Không tìm thấy đơn hàng",
+  CHECKIN_NOT_BOOKED: "Chỉ đơn hàng đã thanh toán mới được check-in",
+  CHECKIN_ALREADY_DONE: "Đơn hàng này đã được check-in",
+  CHECKIN_TOO_EARLY: "Chưa tới giờ check-in (mở trước giờ chiếu 30 phút)",
+  CHECKIN_TOO_LATE: "Suất chiếu đã kết thúc, không thể check-in",
+  CHECKIN_INVALID_CODE: "Mã check-in không hợp lệ hoặc đã hết hạn. Hãy nhờ nhân viên tạo mã mới",
+  CHECKIN_WRONG_USER: "Đơn hàng này không thuộc tài khoản của bạn. Hãy đăng nhập đúng tài khoản đã đặt vé",
+  CHECKIN_SESSION_NOT_FOUND: "Phiên check-in không tồn tại",
+  CHECKIN_NOT_CHECKED_IN: "Đơn hàng chưa check-in nên chưa thể in vé",
 });
 
 // Known English backend messages → Vietnamese

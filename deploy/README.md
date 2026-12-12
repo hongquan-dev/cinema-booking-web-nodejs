@@ -18,7 +18,7 @@ Internet --HTTPS--> nginx :443 --+-- /            -> frontend-reactjs/dist (tĩn
    `cd frontend-reactjs && VITE_API_URL=https://cinema.example pnpm run build`, chép `dist/` vào `/var/www/cinema/dist`.
 2. Build và chạy backend: `cd backend-nodejs && npm ci --ignore-scripts && npm run build && NODE_ENV=production node dist/main.js`
    (dùng systemd/pm2; Node chỉ lắng nghe trên loopback hoặc mạng nội bộ, không mở cổng 8082 ra Internet).
-3. CSDL: chạy `migrations/001..005` bằng role **chủ sở hữu** schema, rồi tạo role ứng dụng:
+3. CSDL: chạy `migrations/001..006` bằng role **chủ sở hữu** schema, rồi tạo role ứng dụng:
    `psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v app_password="$APP_DB_PASSWORD" -f backend-nodejs/scripts/db/create-app-role.sql`.
 4. Chép `nginx.conf.example` vào `/etc/nginx/conf.d/cinema.conf`, khối "proxy chung" ở cuối file vào
    `/etc/nginx/snippets/cinema-proxy.conf`; thay `cinema.example`, đường dẫn chứng chỉ, `root`, và **điền dải IP VNPay**

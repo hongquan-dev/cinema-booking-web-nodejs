@@ -7,6 +7,9 @@ import { BookingController } from './booking/booking.controller';
 import { BookingService } from './booking/booking.service';
 import { ChatBotController } from './chatbot/chatbot.controller';
 import { ChatBotService } from './chatbot/chatbot.service';
+import { AdminCheckinController } from './checkin/admin-checkin.controller';
+import { CheckinController } from './checkin/checkin.controller';
+import { CheckinService } from './checkin/checkin.service';
 import { AdminRefundController } from './payment/admin-refund.controller';
 import { PaymentController } from './payment/payment.controller';
 import { PaymentService } from './payment/payment.service';
@@ -17,10 +20,11 @@ import { MfaService } from './user/mfa.service';
 import { UserController } from './user/user.controller';
 import { UserService } from './user/user.service';
 
-/** ACCOUNT group: auth, users, bookings, payment (VNPay), refunds (admin), chatbot. */
+/** ACCOUNT group: auth, users, bookings, payment (VNPay), refunds (admin), counter check-in, chatbot. */
 @Module({
   imports: [SchedulingModule], // TicketPriceService: server-side ticket pricing in PaymentService (OWASP A06-1)
-  controllers: [AuthController, UserController, MeController, MfaController, BookingController, PaymentController, AdminRefundController, ChatBotController],
-  providers: [AuthService, UserDetailsServiceImpl, UserService, MfaService, BookingService, PaymentService, RefundService, ChatBotService],
+  controllers: [AuthController, UserController, MeController, MfaController, BookingController, PaymentController, AdminRefundController, ChatBotController,
+    CheckinController, AdminCheckinController],
+  providers: [AuthService, UserDetailsServiceImpl, UserService, MfaService, BookingService, PaymentService, RefundService, ChatBotService, CheckinService],
 })
 export class AccountModule {}

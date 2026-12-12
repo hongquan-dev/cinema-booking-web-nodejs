@@ -10,12 +10,20 @@ import OrderListItem from '../../../components/admin/table/OrderListItem';
 import bookingApi from '../../../services/bookingApi';
 import PaginationFooter from '../../../components/admin/navigation/PaginationFooter';
 import { ShoppingCart } from 'lucide-react';
-import { TicketStatusLabels } from '../../../enums/ticketStatus';
+import { TicketStatus, TicketStatusLabels } from '../../../enums/ticketStatus';
+import CheckinDialog from '../../../components/admin/checkin/CheckinDialog';
+import useConfirm from '../../../hooks/useConfirm';
+import useNotify from '../../../hooks/useNotification';
+import useTicketPrinter from '../../../hooks/useTicketPrinter';
 
 export default function OrderList() {
     const breadcrumbPaths = ["Quản lí đơn hàng", "Danh sách đơn hàng"];
 
     const [isSidebarOpen, setIsSidebarOpen] = useAdminSidebar();
+    const { confirm, ConfirmComponent } = useConfirm();
+    const { notify, NotificationComponent } = useNotify();
+    const { printTickets, PrintComponent } = useTicketPrinter({ confirm, notify });
+    const [checkinOrder, setCheckinOrder] = useState(null); // order row being checked in
 
     // --- State Management ---
     const [orders, setOrders] = useState([]);
@@ -72,6 +80,8 @@ export default function OrderList() {
                     },
                     roomName: ticket.showtime.room.name,
                     status: TicketStatusLabels[ticket.status] || ticket.status,
+                    checkedInAt: ticket.checkedInAt,
+                    canCheckIn: ticket.status === TicketStatus.BOOKED && !ticket.checkedInAt,
                     totalPrice: ticket.finalPrice,
                     bookingDate: bookingDateStr
                 };
@@ -136,6 +146,18 @@ export default function OrderList() {
     };
     return (
         <div className="flex flex-col min-h-screen">
+            {NotificationComponent}
+            {ConfirmComponent}
+            {PrintComponent}
+            {checkinOrder && (
+                <CheckinDialog
+                    orderCode={checkinOrder.id}
+                    confirm={confirm}
+                    onCheckedIn={() => fetchOrders()}
+                    onPrint={(code) => { setCheckinOrder(null); printTickets(code); }}
+                    onClose={() => setCheckinOrder(null)}
+                />
+            )}
             <div className="w-full sticky top-0 z-60">
                 <HeaderAdmin username="Hong Quan" />
             </div>
@@ -255,6 +277,8 @@ export default function OrderList() {
                                         showtime={order.showtime}
                                         roomName={order.roomName}
                                         status={order.status}
+                                        checkedInAt={order.checkedInAt}
+                                        onCheckin={order.canCheckIn ? () => setCheckinOrder(order) : null}
                                         totalPrice={order.totalPrice}
                                         bookingDate={order.bookingDate}
                                         onClick={() => handleOrderClick(order.id)}

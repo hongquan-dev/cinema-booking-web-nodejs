@@ -4,6 +4,8 @@ const OrderListItem = ({
     showtime,
     roomName,
     status,
+    checkedInAt,
+    onCheckin,
     totalPrice,
     bookingDate,
     onClick
@@ -43,10 +45,24 @@ const OrderListItem = ({
                 {roomName}
             </div>
 
-            <div className="hidden md:flex md:col-span-2 justify-center">
+            <div className="hidden md:flex md:col-span-2 flex-col items-center gap-1">
                 <span className={`px-2 py-1 border rounded text-[10px] md:text-xs font-medium whitespace-nowrap ${getStatusStyle(status)}`}>
                     {status}
                 </span>
+                {checkedInAt && (
+                    <span className="px-2 py-0.5 border rounded text-[10px] md:text-xs font-medium whitespace-nowrap bg-blue-50 text-blue-600 border-blue-200">
+                        Đã check-in
+                    </span>
+                )}
+                {onCheckin && (
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); onCheckin(); }}
+                        className="px-2 py-0.5 rounded text-[10px] md:text-xs font-semibold whitespace-nowrap text-white bg-[#4dc3f7] hover:bg-[#3db0e3] cursor-pointer"
+                    >
+                        Check-in
+                    </button>
+                )}
             </div>
 
             <div className="col-span-3 md:col-span-1 text-right font-semibold text-orange-600">

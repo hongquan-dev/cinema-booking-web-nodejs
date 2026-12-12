@@ -62,6 +62,12 @@ export type SecurityEvent =
   | 'REFUND_DUPLICATE' // OWASP A08-B2: refund already queued for this order and reason (replay)
   | 'REFUND_PROCESSED' // admin marked a refund request REFUNDED / REJECTED
   | 'ORDER_CANCELLED'
+  | 'CHECKIN_SESSION_CREATED' // counter check-in: QR code shown for an order (admin)
+  | 'CHECKIN_SUCCESS' // order checked in (QR / CODE by its owner, MANUAL by an admin)
+  | 'CHECKIN_REFUSED' // invalid / expired code, order not BOOKED, outside the window, already checked in
+  | 'CHECKIN_WRONG_USER' // a valid code scanned by an account that does not own the order
+  | 'CHECKIN_UNAVAILABLE' // order_checkins / checkin_sessions missing (migration 006 not applied)
+  | 'TICKETS_PRINTED' // admin printed the tickets of a checked-in order
   | 'ADMIN_ACTION'
   | 'HTTP_SERVER_ERROR'
   | 'DB_ERROR_MASKED' // OWASP A10-11: database details replaced by a generic message in a 4xx body

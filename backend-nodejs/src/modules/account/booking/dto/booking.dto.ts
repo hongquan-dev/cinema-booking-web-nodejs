@@ -1,6 +1,7 @@
 import type { Seat } from '../../../../entities/seat.entity';
 import type { Showtime } from '../../../../entities/showtime.entity';
 import type { TicketStatus } from '../../../../entities/enums';
+import type { CheckinMethod } from '../../../../entities/order-checkin.entity';
 
 /** dto/ticket/SeatWithStatusResponse.java - `boolean isReserved` + isReserved() -> JSON "reserved" */
 export interface SeatWithStatusResponse {
@@ -35,6 +36,8 @@ export interface UserOrderResponse {
   paymentExpiresAt: string | null;
   /** sorted by seat number */
   tickets: UserOrderTicket[];
+  /** NOT IN JAVA: counter check-in time (order_checkins), null when not checked in */
+  checkedInAt: string | null;
 }
 
 /** dto/ticket/OrderListResponse.java (note the "createAt" key) */
@@ -44,6 +47,8 @@ export interface OrderListResponse {
   finalPrice: number | null;
   status: TicketStatus | null;
   createAt: string | null;
+  /** NOT IN JAVA: counter check-in time (order_checkins), null when not checked in */
+  checkedInAt: string | null;
 }
 
 /** dto/ticket/OrderDetailResponse.java (Lombok @Data, `Boolean verify` -> "verify") */
@@ -66,4 +71,9 @@ export interface OrderDetailResponse {
   startTime: string;
   endTime: string;
   seats: { seatNumber: string; seatType: string | null; price: number | null }[];
+  /** NOT IN JAVA: counter check-in (order_checkins); null / 0 when not checked in */
+  checkedInAt: string | null;
+  checkinMethod: CheckinMethod | null;
+  printedAt: string | null;
+  printCount: number;
 }

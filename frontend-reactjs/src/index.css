@@ -66,3 +66,106 @@ select option {
     background: white;
     color: #374151;
 }
+/* Counter ticket printing (components/admin/checkin/PrintableTickets.jsx): only .print-area is printed */
+.print-area {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+
+  body > *:not(.print-area) {
+    display: none !important;
+  }
+
+  .print-area {
+    display: block !important;
+    color: #000;
+    background: #fff;
+    font-family: 'Montserrat', Arial, sans-serif;
+  }
+
+  .print-tickets {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6mm;
+  }
+
+  .print-ticket {
+    border: 1.5px dashed #000;
+    border-radius: 3mm;
+    padding: 5mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    font-size: 10pt;
+  }
+
+  .print-ticket__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #000;
+    padding-bottom: 2mm;
+    margin-bottom: 2mm;
+    font-size: 9pt;
+    text-transform: uppercase;
+  }
+
+  .print-ticket__cinema {
+    font-weight: 700;
+  }
+
+  .print-ticket__reprint {
+    border: 1px solid #000;
+    padding: 0 1.5mm;
+    font-weight: 700;
+  }
+
+  .print-ticket__movie {
+    font-size: 13pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    margin: 0 0 2mm;
+  }
+
+  .print-ticket__grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 3mm;
+    row-gap: 0.5mm;
+    margin: 0;
+  }
+
+  .print-ticket__grid dt {
+    color: #333;
+  }
+
+  .print-ticket__grid dd {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .print-ticket__seat {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 3mm;
+    margin: 3mm 0;
+    padding: 2mm 0;
+    border-top: 1px solid #000;
+    border-bottom: 1px solid #000;
+  }
+
+  .print-ticket__seat strong {
+    font-size: 24pt;
+    font-weight: 800;
+  }
+
+  .print-ticket__footer {
+    font-size: 8.5pt;
+    line-height: 1.5;
+  }
+}

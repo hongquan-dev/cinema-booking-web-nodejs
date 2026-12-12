@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import Sidebar from '../../../components/admin/navigation/Sidebar';
 import useAdminSidebar from '../../../hooks/useAdminSidebar';
-import { ChevronLeft, Menu } from 'lucide-react';
+import { ChevronLeft, Menu, QrCode, Printer, CheckCircle2 } from 'lucide-react';
 import CustomButton from '../../../components/admin/common/CustomButton';
 import Breadcrumbs from '../../../components/admin/navigation/Breadcrumbs';
 import HeaderAdmin from '../../../components/admin/navigation/HeaderAdmin';
@@ -10,10 +10,17 @@ import bookingApi from '../../../services/bookingApi';
 import { ShoppingCart } from 'lucide-react';
 import { SeatType } from '../../../enums/ticketPriceEnums';
 import useNotify from '../../../hooks/useNotification';
+import useConfirm from '../../../hooks/useConfirm';
+import useTicketPrinter from '../../../hooks/useTicketPrinter';
+import CheckinDialog from '../../../components/admin/checkin/CheckinDialog';
+import { TicketStatus } from '../../../enums/ticketStatus';
+import { CHECKIN_METHOD_LABELS, formatDmy, formatHm } from '../../../utils/checkin';
 
 export default function OrderInformation() {
     const breadcrumbPaths = ["Quản lí đơn hàng", "Chi tiết đơn hàng"];
     const { notify, NotificationComponent } = useNotify();
+    const { confirm, ConfirmComponent } = useConfirm();
+    const [checkinOpen, setCheckinOpen] = useState(false);
 
     const [isSidebarOpen, setIsSidebarOpen] = useAdminSidebar();
 
@@ -24,6 +31,10 @@ export default function OrderInformation() {
     const { id } = useParams();
 
     const [orderDetail, setOrderDetail] = useState(null);
+
+    // bumped to reload the order after a check-in / print
+    const [reloadKey, setReloadKey] = useState(0);
+    const fetchOrderDetail = useCallback(() => setReloadKey((k) => k + 1), []);
 
     useEffect(() => {
         const fetchOrderDetail = async () => {
@@ -45,7 +56,11 @@ export default function OrderInformation() {
         if (id) {
             fetchOrderDetail();
         }
-    }, [id]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id, reloadKey]);
+
+    const { printTickets, PrintComponent } = useTicketPrinter({ confirm, notify, onPrinted: fetchOrderDetail });
+    const canCheckIn = orderDetail?.status === TicketStatus.BOOKED && !orderDetail?.checkedInAt;
 
     const formatDate = (dateString) => {
         if (!dateString) return null;
@@ -91,6 +106,18 @@ export default function OrderInformation() {
     return (
         <div className="flex flex-col min-h-screen">
             {NotificationComponent}
+            {ConfirmComponent}
+            {PrintComponent}
+            {checkinOpen && orderDetail && (
+                <CheckinDialog
+                    orderCode={orderDetail.orderCode}
+                    customerLabel={orderDetail.customerName || orderDetail.userName}
+                    confirm={confirm}
+                    onCheckedIn={fetchOrderDetail}
+                    onPrint={(code) => { setCheckinOpen(false); printTickets(code); }}
+                    onClose={() => setCheckinOpen(false)}
+                />
+            )}
 
             <div className="w-full sticky top-0 z-60">
                 <HeaderAdmin username="Hong Quan" />
@@ -122,7 +149,7 @@ export default function OrderInformation() {
 
                     <div className="flex-1 overflow-y-auto bg-[#ffffff] rounded-md flex flex-col h-full px-5 py-2">
                         {/* Action Bar */}
-                        <div className="flex-none h-14 flex items-center sticky top-0 z-10 gap-3 border-b border-gray-100 bg-white">
+                        <div className="flex-none min-h-14 py-2 flex flex-wrap items-center sticky top-0 z-10 gap-3 border-b border-gray-100 bg-white">
                             <CustomButton title="Quay lại" icon={ChevronLeft}
                                 bgColor="bg-white"
                                 hoverColor="hover:bg-gray-200"
@@ -134,6 +161,20 @@ export default function OrderInformation() {
                                         restoreMovieSearch: location.state?.fromMovieSearch
                                     }
                                 })} />
+                            {canCheckIn && (
+                                <CustomButton title="Check-in" icon={QrCode} bgColor="bg-[#4dc3f7]" hoverColor="hover:bg-[#3db0e3]" textColor="white"
+                                    onClick={() => setCheckinOpen(true)} />
+                            )}
+                            {orderDetail?.checkedInAt && (
+                                <>
+                                    <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-green-200 bg-green-50 text-green-700 text-xs sm:text-sm font-medium">
+                                        <CheckCircle2 size={16} /> Khách đã check-in lúc {formatHm(orderDetail.checkedInAt)}
+                                    </span>
+                                    <CustomButton title={orderDetail.printCount > 0 ? `In lại vé (đã in ${orderDetail.printCount})` : "In vé"} icon={Printer}
+                                        bgColor="bg-blue-500" hoverColor="hover:bg-blue-600" textColor="white"
+                                        onClick={() => printTickets(orderDetail.orderCode)} />
+                                </>
+                            )}
                         </div>
 
                         {/* Main Content: Order Detail Layout */}
@@ -168,6 +209,23 @@ export default function OrderInformation() {
 
                                         <span className="text-gray-500 font-medium">Ngày đặt:</span>
                                         <span className="text-gray-900">{formatDate(orderDetail?.createdAt) || "Chưa có dữ liệu"}</span>
+
+                                        <span className="text-gray-500 font-medium">Check-in:</span>
+                                        <span>
+                                            {orderDetail?.checkedInAt ? (
+                                                <span className="flex flex-col gap-0.5">
+                                                    <span className="w-fit bg-green-50 text-green-600 px-2 py-0.5 rounded border border-green-200 text-xs font-medium">
+                                                        Đã check-in {formatHm(orderDetail.checkedInAt)} {formatDmy(orderDetail.checkedInAt)}
+                                                    </span>
+                                                    <span className="text-xs text-gray-500">
+                                                        {CHECKIN_METHOD_LABELS[orderDetail.checkinMethod] || orderDetail.checkinMethod}
+                                                        {orderDetail.printCount > 0 ? ` · đã in ${orderDetail.printCount} lần` : ' · chưa in vé'}
+                                                    </span>
+                                                </span>
+                                            ) : (
+                                                <span className="w-fit bg-gray-50 text-gray-500 px-2 py-0.5 rounded border border-gray-200 text-xs font-medium">Chưa check-in</span>
+                                            )}
+                                        </span>
                                     </div>
                                 </div>
 

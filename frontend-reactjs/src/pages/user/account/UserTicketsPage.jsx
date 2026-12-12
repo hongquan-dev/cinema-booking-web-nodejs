@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import HeaderClient from '../../../components/user/navigation/HeaderClient';
 import Footer from '../../../components/user/navigation/Footer';
-import { Ticket, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
+import { Ticket, ChevronLeft, ChevronRight, Loader2, QrCode } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { TicketStatus } from '../../../enums/ticketStatus';
 import bookingApi from '../../../services/bookingApi';
 import paymentApi from '../../../services/paymentApi';
@@ -30,6 +31,7 @@ const UserTicketsPage = () => {
     const { notify, NotificationComponent } = useNotification();
     const { confirm, ConfirmComponent } = useConfirm();
     const itemsPerPage = 5;
+    const navigate = useNavigate();
 
     useEffect(() => {
         const fetchUserTickets = async () => {
@@ -65,6 +67,7 @@ const UserTicketsPage = () => {
                             price: formatVnd(order.totalPrice),
                             status: order.status,
                             paymentExpiresAt: order.paymentExpiresAt,
+                            checkedInAt: order.checkedInAt,
                             createdAt: new Date(order.createAt).getTime()
                         };
                     });
@@ -165,7 +168,15 @@ const UserTicketsPage = () => {
             <HeaderClient />
 
             <main className="max-w-4xl mx-auto w-full px-4 pt-6 pb-10 flex-grow">
-                <h1 className="text-[20px] md:text-[24px] font-bold text-center mb-3 md:mb-5">Lịch sử đặt vé</h1>
+                <h1 className="text-[20px] md:text-[24px] font-bold text-center mb-2">Lịch sử đặt vé</h1>
+                <div className="flex justify-center mb-3 md:mb-5">
+                    <button
+                        onClick={() => navigate('/checkin')}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-gray-700 bg-[#0d141c] hover:bg-gray-800 text-sm font-medium cursor-pointer"
+                    >
+                        <QrCode className="w-4 h-4 text-[#f34444]" /> Check-in tại quầy
+                    </button>
+                </div>
 
                 {loading ? (
                     <div className="flex flex-col items-center justify-center py-20 bg-[#0d141c] border border-gray-800 rounded-xl">

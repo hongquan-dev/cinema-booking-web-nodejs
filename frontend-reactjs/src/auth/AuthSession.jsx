@@ -25,7 +25,8 @@ function Guard({ requiredRole, children }) {
     const location = useLocation();
     const decision = decideAccess(session, requiredRole);
     if (decision === 'loading') return <SessionLoading />;
-    if (decision === 'login') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    // the query string is kept (e.g. /checkin?t=<token> opened from a QR code before logging in)
+    if (decision === 'login') return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
     if (decision === 'home') return <Navigate to="/homepage" replace />;
     return children;
 }

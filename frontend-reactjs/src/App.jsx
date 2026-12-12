@@ -39,6 +39,7 @@ import UserList from './pages/admin/user/UserList';
 import AddUser from './pages/admin/user/AddUser';
 import UserInformation from './pages/admin/user/UserInformation';
 import UserTicketsPage from './pages/user/account/UserTicketsPage';
+import CheckinPage from './pages/user/checkin/CheckinPage';
 import ChatBot from './components/user/common/ChatBot';
 import PaymentResult from './pages/user/payment/PaymentResult';
 import DashboardOverview from './pages/admin/dashboard/DashboardOverview';
@@ -135,6 +136,8 @@ function App() {
                 {/* User Routes */}
                 <Route path="/profile" element={<RequireAuth><ClientProfilePage /></RequireAuth>} />
                 <Route path="/my-tickets" element={<RequireAuth><UserTicketsPage /></RequireAuth>} />
+                {/* Counter check-in: opened from the QR code shown by the staff (/checkin?t=...) */}
+                <Route path="/checkin" element={<RequireAuth><CheckinPage /></RequireAuth>} />
 
                 <Route path="/" element={<Navigate to="/homepage" />} />
             </Routes>

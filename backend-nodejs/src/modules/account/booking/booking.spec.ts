@@ -171,6 +171,7 @@ describe('BookingService.toUserOrder (my-tickets grouped by order)', () => {
     const order = BookingService.toUserOrder('O1', [t('A10', 80000), t('A2', 100000, 'BOOKED', '2026-12-09T17:59:59')]);
     expect(order).toEqual({
       orderCode: 'O1',
+      checkedInAt: null,
       showtime,
       status: 'BOOKED',
       totalPrice: 180000,

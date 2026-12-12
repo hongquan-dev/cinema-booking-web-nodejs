@@ -20,6 +20,7 @@ import {
   UserOrderResponse,
 } from './dto/booking.dto';
 import { LIKE_ESCAPE, likeContainingOrNull } from '../../../common/sql-like';
+import { loadCheckins } from '../checkin/checkin-store';
 
 const ENTITY = 'com.example.cinema_booking_backend.entity';
 
@@ -154,6 +155,7 @@ export class BookingService {
     const showtimeIds = [...new Set(rows.map((r) => r.showtime_id as string))];
     const showtimes = await loadInOrder(this.dataSource.manager, Showtime, showtimeIds);
     const byId = new Map(showtimes.map((s) => [s.id, s]));
+    const checkins = await loadCheckins(this.dataSource.manager, rows.map((r) => r.order_code as string));
 
     const content: OrderListResponse[] = rows.map((r) => ({
       orderCode: r.order_code,
@@ -161,6 +163,7 @@ export class BookingService {
       finalPrice: r.final_price == null ? null : Number(r.final_price),
       status: r.status,
       createAt: formatLocalDateTime(r.create_at),
+      checkedInAt: checkins.get(r.order_code)?.checkedInAt ?? null,
     }));
 
     return springPage(content, pr, async () => {
@@ -205,6 +208,7 @@ export class BookingService {
       prices.push(t.finalPrice);
     }
     const total = sumMoney(prices);
+    const checkin = (await loadCheckins(this.dataSource.manager, [firstTicket.orderCode])).get(firstTicket.orderCode) ?? null;
 
     return {
       orderCode: firstTicket.orderCode,
@@ -225,6 +229,10 @@ export class BookingService {
       totalAmount: total,
       discount: 0,
       finalTotalAmount: total,
+      checkedInAt: checkin?.checkedInAt ?? null,
+      checkinMethod: checkin?.method ?? null,
+      printedAt: checkin?.printedAt ?? null,
+      printCount: checkin?.printCount ?? 0,
     };
   }
 
@@ -257,7 +265,11 @@ export class BookingService {
     const byOrder = new Map<string, Ticket[]>(codes.map((c) => [c, []]));
     for (const t of tickets) byOrder.get(t.orderCode)?.push(t);
 
-    const orders = codes.map((code) => BookingService.toUserOrder(code, byOrder.get(code) ?? []));
+    const checkins = await loadCheckins(this.dataSource.manager, codes);
+    const orders = codes.map((code) => ({
+      ...BookingService.toUserOrder(code, byOrder.get(code) ?? []),
+      checkedInAt: checkins.get(code)?.checkedInAt ?? null,
+    }));
     return springPage(orders, pr, async () => {
       const [{ count }] = await this.dataSource.query(
         `SELECT count(DISTINCT t.order_code) AS count FROM tickets t ${where}`,
@@ -287,6 +299,7 @@ export class BookingService {
       // vnp_ExpireDate of an unpaid order, for the "pay now" countdown (null otherwise)
       paymentExpiresAt: status === 'PENDING' ? paymentExpiresAt(createAt) : null,
       tickets: sorted.map((t) => ({ seat: t.seat, finalPrice: t.finalPrice })),
+      checkedInAt: null,
     };
   }
 

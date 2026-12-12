@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, X, ChevronDown, User, Ticket, LogOut } from 'lucide-react';
+import { Menu, X, ChevronDown, User, Ticket, LogOut, QrCode } from 'lucide-react';
 import logo from '../../../assets/NCC_Logo.jpg';
 import { useLogout, useSession } from '../../../auth/session';
 
@@ -138,6 +138,11 @@ const HeaderClient = () => {
                                         <Ticket size={16} />
                                         Các vé đã đặt
                                     </button>
+                                    <button className="w-full flex items-center gap-3 px-4 py-3 text-[15px] text-white hover:text-red-500 transition-colors cursor-pointer"
+                                        onClick={() => navigate('/checkin')}>
+                                        <QrCode size={16} />
+                                        Check-in tại quầy
+                                    </button>
                                     <hr className="border-gray-800 my-1" />
                                     <button
                                         onClick={handleLogout}
@@ -217,6 +222,10 @@ const HeaderClient = () => {
                                 <button className="flex items-center w-full text-white hover:bg-white/5 rounded-lg transition-colors font-medium"
                                     onClick={() => { navigate('/my-tickets'); toggleSidebar(); }}>
                                     Các vé đã đặt
+                                </button>
+                                <button className="flex items-center w-full text-white hover:bg-white/5 rounded-lg transition-colors font-medium"
+                                    onClick={() => { navigate('/checkin'); toggleSidebar(); }}>
+                                    Check-in tại quầy
                                 </button>
                                 <button onClick={handleLogout} className="flex items-center w-full text-white hover:bg-white/5 rounded-lg transition-colors mt-2 gap-2 font-bold">
                                     <LogOut size={22} /> Đăng xuất

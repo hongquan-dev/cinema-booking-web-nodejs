@@ -4,6 +4,7 @@ import { TicketStatus, TicketStatusLabels } from '../../../enums/ticketStatus';
 import { SeatType } from '../../../enums/ticketPriceEnums';
 import PaymentCountdown from '../common/PaymentCountdown';
 import { remainingSeconds } from '../../../utils/pendingOrder';
+import { formatHm } from '../../../utils/checkin';
 
 const TicketDetailModal = ({ selectedTicket, onClose, onCancel, onPrint, onResume, resuming, getStatusStyle }) => {
     if (!selectedTicket) return null;
@@ -29,6 +30,11 @@ const TicketDetailModal = ({ selectedTicket, onClose, onCancel, onPrint, onResum
                             <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getStatusStyle(selectedTicket.status)} inline-block`}>
                                 {TicketStatusLabels[selectedTicket.status] || selectedTicket.status}
                             </span>
+                            {selectedTicket.checkedInAt && (
+                                <span className="px-3 py-1 rounded-full text-xs font-semibold border bg-blue-500/10 text-blue-400 border-blue-500/30 inline-block">
+                                    Đã check-in {formatHm(selectedTicket.checkedInAt)}
+                                </span>
+                            )}
                         </div>
                     </div>
 
@@ -74,7 +80,7 @@ const TicketDetailModal = ({ selectedTicket, onClose, onCancel, onPrint, onResum
 
                 {/* Modal Footer */}
                 <div className="p-4 md:p-5 border-t border-gray-800 bg-[#141d26] flex justify-end gap-3 shrink-0">
-                    {selectedTicket.status !== TicketStatus.CANCELLED && (
+                    {selectedTicket.status !== TicketStatus.CANCELLED && !selectedTicket.checkedInAt && (
                         <button
                             className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-white font-medium transition-colors cursor-pointer border border-gray-700"
                             onClick={onCancel}
