@@ -30,7 +30,7 @@ export default function NotificationDialog({ title, message, type = 'info', onCl
     const config = typeConfig[type] || typeConfig.info;
 
     return (
-        <div className="fixed inset-0 z-9999 flex items-center justify-center bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-9999 flex items-center justify-center bg-black/40 backdrop-blur-[2px] animate-in fade-in duration-200 p-4">
 
             {/* Modal Box */}
             <div className="bg-white w-full max-w-[320px] rounded-xl shadow-2xl transform transition-all animate-in zoom-in-95 duration-200 overflow-hidden">

@@ -22,12 +22,12 @@ const ContentModal = ({ title, message, onClose }) => {
 
     return (
         <div
-            className={`fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 transition-opacity duration-300 ease-out ${isAnimate ? 'opacity-100' : 'opacity-0'
+            className={`fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 p-4 transition-opacity duration-300 ease-out ${isAnimate ? 'opacity-100' : 'opacity-0'
                 }`}
             onClick={handleBackdropClick}
         >
             <div
-                className={`relative w-full max-w-2xl bg-[#020817] border border-gray-800 rounded-lg shadow-2xl overflow-hidden p-6
+                className={`relative w-full max-w-2xl max-h-[85dvh] flex flex-col bg-[#020817] border border-gray-800 rounded-lg shadow-2xl overflow-hidden p-5 md:p-6
                 transition-all duration-300 ease-out origin-center
                 ${isAnimate
                         ? 'opacity-100 scale-100 translate-y-0 visible'
@@ -36,8 +36,8 @@ const ContentModal = ({ title, message, onClose }) => {
             >
 
                 {/* Header */}
-                <div className="flex items-center justify-between mb-5">
-                    <h2 className="text-[18px] font-semibold text-white tracking-tight">
+                <div className="flex items-center justify-between mb-4 md:mb-5 pr-10 shrink-0">
+                    <h2 className="text-[16px] md:text-[18px] font-semibold text-white tracking-tight">
                         {title}
                     </h2>
                     <button
@@ -49,7 +49,7 @@ const ContentModal = ({ title, message, onClose }) => {
                 </div>
 
                 {/* Body Content */}
-                <div className="">
+                <div className="overflow-y-auto min-h-0 -mr-2 pr-2">
                     <div className="leading-relaxed text-[14px] md:text-[16px] space-y-4">
                         {message?.split('\n').map((paragraph, index) => (
                             <p key={index}>{paragraph}</p>

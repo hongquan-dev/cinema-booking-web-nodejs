@@ -10,10 +10,10 @@ const TicketDetailModal = ({ selectedTicket, onClose, onCancel, onPrint, onResum
     const isPending = selectedTicket.status === TicketStatus.PENDING;
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
-            <div className="bg-[#0d141c] border border-gray-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl transform transition-all" onClick={e => e.stopPropagation()}>
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
+            <div className="bg-[#0d141c] border border-gray-800 rounded-2xl w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl transform transition-all" onClick={e => e.stopPropagation()}>
                 {/* Modal Header */}
-                <div className="flex justify-between items-center p-4 md:p-5 border-b border-gray-800 bg-[#141d26]">
+                <div className="flex justify-between items-center p-4 md:p-5 border-b border-gray-800 bg-[#141d26] shrink-0">
                     <h2 className="text-lg md:text-xl font-bold text-white">Chi tiết đơn hàng</h2>
                     <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors cursor-pointer rounded-full p-1 hover:bg-gray-700">
                         <X className="w-5 h-5" />
@@ -21,10 +21,10 @@ const TicketDetailModal = ({ selectedTicket, onClose, onCancel, onPrint, onResum
                 </div>
 
                 {/* Modal Body */}
-                <div className="p-4 md:p-6 space-y-4">
+                <div className="p-4 md:p-6 space-y-4 overflow-y-auto min-h-0">
                     <div className="text-center mb-4 border-b border-gray-800 pb-4">
                         <h3 className="text-lg md:text-xl font-bold text-white uppercase">{selectedTicket.movieName} - T{selectedTicket.ageRating}</h3>
-                        <div className="flex items-center justify-center gap-3 mt-1 md:mt-2">
+                        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 mt-1 md:mt-2">
                             <p className="text-gray-400 text-sm">Mã đơn: <span className="font-mono text-white">{selectedTicket.id}</span></p>
                             <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${getStatusStyle(selectedTicket.status)} inline-block`}>
                                 {TicketStatusLabels[selectedTicket.status] || selectedTicket.status}
@@ -73,7 +73,7 @@ const TicketDetailModal = ({ selectedTicket, onClose, onCancel, onPrint, onResum
                 </div>
 
                 {/* Modal Footer */}
-                <div className="p-4 md:p-5 border-t border-gray-800 bg-[#141d26] flex justify-end gap-3">
+                <div className="p-4 md:p-5 border-t border-gray-800 bg-[#141d26] flex justify-end gap-3 shrink-0">
                     {selectedTicket.status !== TicketStatus.CANCELLED && (
                         <button
                             className="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-800 hover:bg-gray-700 text-white font-medium transition-colors cursor-pointer border border-gray-700"

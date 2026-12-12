@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import Sidebar from '../../../components/admin/navigation/Sidebar';
+import useAdminSidebar from '../../../hooks/useAdminSidebar';
 import { ChevronLeft, Menu, LayoutDashboard } from 'lucide-react';
 import Breadcrumbs from '../../../components/admin/navigation/Breadcrumbs';
 import HeaderAdmin from '../../../components/admin/navigation/HeaderAdmin';
@@ -12,13 +13,7 @@ export default function DashboardOverview() {
     const navigate = useNavigate();
     const breadcrumbPaths = ["Bảng điều khiển", "Tổng quan"];
     // Sidebar state
-    const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
-        const saved = localStorage.getItem('isSidebarOpen');
-        return saved !== null ? JSON.parse(saved) : false;
-    });
-    useEffect(() => {
-        localStorage.setItem('isSidebarOpen', JSON.stringify(isSidebarOpen));
-    }, [isSidebarOpen]);
+    const [isSidebarOpen, setIsSidebarOpen] = useAdminSidebar();
 
     // Date state
     const getTodayString = () => {
@@ -200,7 +195,7 @@ export default function DashboardOverview() {
                 <aside className={`
                         bg-[#031428] text-white transition-all duration-300 ease-in-out 
                         ${isSidebarOpen ? 'w-64 translate-x-0' : 'w-0 -translate-x-full md:translate-x-0'} 
-                        fixed md:relative z-50 overflow-y-auto flex-none
+                        fixed top-16 bottom-0 left-0 md:top-auto md:bottom-auto md:left-auto md:relative z-50 overflow-y-auto flex-none
                     `}>
                     <div className="w-64 h-full"><Sidebar /></div>
                 </aside>

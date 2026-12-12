@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Sidebar from '../../../components/admin/navigation/Sidebar';
+import useAdminSidebar from '../../../hooks/useAdminSidebar';
 import TextField from '../../../components/admin/input/TextField';
 import { ChevronLeft, Plus, Menu, Landmark, Info, AlertCircle, CheckCircle2 } from 'lucide-react';
 import CustomButton from '../../../components/admin/common/CustomButton';
@@ -18,14 +19,8 @@ export default function AddCinema() {
 
     /* --- Sidebar Persistence Logic --- */
     const breadcrumbPaths = ["Quản lí rạp phim", "Tạo rạp phim"];
-    const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
-        const saved = localStorage.getItem('isSidebarOpen');
-        return saved !== null ? JSON.parse(saved) : false;
-    });
+    const [isSidebarOpen, setIsSidebarOpen] = useAdminSidebar();
 
-    useEffect(() => {
-        localStorage.setItem('isSidebarOpen', JSON.stringify(isSidebarOpen));
-    }, [isSidebarOpen]);
 
     /* --- Input Handlers --- */
     const handleInputChange = (key, value) => {
@@ -88,7 +83,7 @@ export default function AddCinema() {
                 <aside className={`
                     bg-[#031428] text-white transition-all duration-300 ease-in-out 
                     ${isSidebarOpen ? 'w-64 translate-x-0' : 'w-0 -translate-x-full md:translate-x-0'} 
-                    fixed md:relative z-50 overflow-y-auto flex-none
+                    fixed top-16 bottom-0 left-0 md:top-auto md:bottom-auto md:left-auto md:relative z-50 overflow-y-auto flex-none
                 `}>
                     <div className="w-64 h-full"><Sidebar /></div>
                 </aside>

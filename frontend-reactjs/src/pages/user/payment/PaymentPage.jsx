@@ -37,7 +37,7 @@ const PaymentPage = () => {
         return (
             <div className="min-h-screen bg-[#060b11] text-[#e5e7eb] flex flex-col client-layout font-sans">
                 <HeaderClient />
-                <main className="flex-grow py-10 md:py-10 px-4 md:px-8">
+                <main className="flex-grow py-6 md:py-10 px-4 md:px-8">
                     <div className="bg-[#060b11] text-white flex items-center justify-center h-full pt-10">
                         <div className="text-center">
                             <p className="mb-4">Không tìm thấy thông tin thanh toán.</p>
@@ -151,15 +151,15 @@ const PaymentPage = () => {
 
             <HeaderClient />
 
-            <main className="flex-grow py-10 md:py-10 px-4 md:px-8">
+            <main className="flex-grow py-6 md:py-10 px-4 md:px-8">
                 <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
 
                     {/* LEFT COLUMN: MOVIE AND BILLING INFORMATION */}
                     <div className="lg:col-span-2 space-y-6">
 
                         {/* 1. Movie Information Card */}
-                        <div className="bg-[#1A1D23] rounded-xl p-6 md:p-6 shadow-sm">
-                            <h3 className="text-[16px] font-bold mb-6 text-white">Thông tin phim</h3>
+                        <div className="bg-[#1A1D23] rounded-xl p-4 md:p-6 shadow-sm">
+                            <h3 className="text-[16px] font-bold mb-4 md:mb-6 text-white">Thông tin phim</h3>
 
                             {/* Change grid-cols-1 to grid-cols-2 to maintain 2 columns on small screens */}
                             <div className="grid grid-cols-2 gap-y-6 gap-x-4">
@@ -200,8 +200,8 @@ const PaymentPage = () => {
                         </div>
 
                         {/* 2. Billing Details Table */}
-                        <div className="bg-[#1A1D23] rounded-xl p-6 md:p-6 shadow-sm">
-                            <h3 className="text-md font-bold mb-6 text-white">Thông tin thanh toán</h3>
+                        <div className="bg-[#1A1D23] rounded-xl p-4 md:p-6 shadow-sm">
+                            <h3 className="text-md font-bold mb-4 md:mb-6 text-white">Thông tin thanh toán</h3>
 
                             <div className="w-full rounded-xl border border-gray-800 overflow-hidden">
 
@@ -237,8 +237,8 @@ const PaymentPage = () => {
                     <div className="lg:col-span-1 space-y-6">
 
                         {/* 3. Payment Method Selection */}
-                        <div className="bg-[#1A1D23] rounded-xl p-6 md:p-6 shadow-sm">
-                            <h3 className="text-base md:text-lg font-bold mb-6">Phương thức thanh toán</h3>
+                        <div className="bg-[#1A1D23] rounded-xl p-4 md:p-6 shadow-sm">
+                            <h3 className="text-base md:text-lg font-bold mb-4 md:mb-6">Phương thức thanh toán</h3>
                             <div className="space-y-3">
                                 {[
                                     { id: 'vnpay', name: 'VNPAY', logo: vnpayLogo, style: 'w-12 h-4 mr-2' },
@@ -291,7 +291,7 @@ const PaymentPage = () => {
                             <div className="mt-6 flex items-start gap-3">
                                 <input
                                     type="checkbox"
-                                    className="mt-1 md:mt-2 w-7 h-7 accent-red-600 rounded cursor-pointer"
+                                    className="mt-0.5 md:mt-1 w-5 h-5 shrink-0 accent-red-600 rounded cursor-pointer"
                                     id="terms"
                                     checked={isAgreed}
                                     onChange={(e) => setIsAgreed(e.target.checked)}

@@ -69,21 +69,23 @@ const SeatLayoutDialog = ({ isOpen, onClose, seats: initialSeats, cols, onConfir
                     <X size={24} />
                 </button>
 
-                <div className="flex-1 overflow-auto px-12 pt-12 flex flex-col items-center">
+                <div className="flex-1 overflow-y-auto px-4 md:px-12 pt-12 flex flex-col items-center">
 
                     {/* Screen Position */}
-                    <div className="w-full max-w-xl mb-5 px-5">
+                    <div className="w-full max-w-xl mb-5 px-2 md:px-5">
                         <div className="h-2 bg-gray-400 rounded-full shadow-[0_4px_12px_rgba(0,0,0,0.1)]"></div>
                         <p className="text-center text-gray-400 text-[10px] mt-2 uppercase tracking-[0.3em] font-bold italic">Màn hình</p>
                     </div>
 
-                    <p className="mb-6 text-xs text-blue-500 font-medium bg-blue-50 px-3 py-1 rounded-full">
+                    <p className="mb-6 text-xs text-blue-500 font-medium bg-blue-50 px-3 py-1 rounded-full text-center">
                         * Click vào ghế để đổi: Thường → VIP → Hỏng
                     </p>
 
                     {/* Seat Grid */}
+                    {/* overflow-x + w-max mx-auto: phòng nhiều cột cuộn ngang được mà không bị cắt mất cột đầu */}
+                    <div className="w-full overflow-x-auto mb-4 md:mb-12">
                     <div
-                        className="grid gap-2.5 md:mb-12"
+                        className="grid gap-1.5 md:gap-2.5 w-max mx-auto p-1"
                         style={{
                             gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`
                         }}
@@ -97,19 +99,20 @@ const SeatLayoutDialog = ({ isOpen, onClose, seats: initialSeats, cols, onConfir
                                     borderColor: seat.isActive && seat.seatType === 'VIP' ? '#F59E0B' : 'transparent'
                                 }}
                                 className={`
-                                    w-10 h-10 rounded-t-lg flex items-center justify-center cursor-pointer
+                                    w-8 h-8 md:w-10 md:h-10 rounded-t-lg flex items-center justify-center cursor-pointer
                                     text-[10px] font-bold text-white shadow-sm border-2 select-none
                                     transition-all duration-150 active:scale-75
-                                    ${seat.isActive ? 'hover:scale-110 shadow-md' : 'opacity-40 grayscale-[0.5]'}
+                                    ${seat.isActive ? 'md:hover:scale-110 shadow-md' : 'opacity-40 grayscale-[0.5]'}
                                 `}
                             >
                                 {seat.seatNumber}
                             </div>
                         ))}
                     </div>
+                    </div>
 
                     {/* Legend */}
-                    <div className="flex flex-wrap justify-center gap-x-10 gap-y-4 py-6 border-t border-gray-100 w-full">
+                    <div className="flex flex-wrap justify-center gap-x-6 md:gap-x-10 gap-y-3 md:gap-y-4 py-4 md:py-6 border-t border-gray-100 w-full">
                         <div className="flex items-center gap-2">
                             <div className="w-6 h-6 bg-[#CBD5E1] rounded-t-md border border-gray-300"></div>
                             <span className="text-sm text-gray-600 font-medium">Ghế Thường</span>
@@ -126,7 +129,7 @@ const SeatLayoutDialog = ({ isOpen, onClose, seats: initialSeats, cols, onConfir
                 </div>
 
                 {/* Footer Actions */}
-                <div className="px-8 py-5 bg-gray-50 border-t flex justify-end gap-3">
+                <div className="px-4 md:px-8 py-4 md:py-5 bg-gray-50 border-t flex justify-end gap-3">
                     <button
                         onClick={onClose}
                         className="cursor-pointer flex items-center gap-2 px-6 py-2 text-sm font-semibold text-gray-600 bg-white border border-gray-300 rounded-xl hover:bg-gray-100"

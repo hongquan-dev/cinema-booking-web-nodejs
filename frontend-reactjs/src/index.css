@@ -36,6 +36,31 @@ html:has(.client-layout) ::-webkit-scrollbar-thumb:hover {
     background: #dc2626;
 }
 
+/* Ẩn thanh cuộn nhưng vẫn cuộn được (slider ngang, sơ đồ ghế, dải ngày...) */
+@utility no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+/* Điện thoại: iOS Safari tự phóng to trang khi focus ô nhập có cỡ chữ < 16px */
+@media (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+}
+
+/* Khung nhìn trên điện thoại không bị kéo lệch ngang khi có phần tử tràn */
+html:has(.client-layout),
+html:has(.client-layout) body {
+    overflow-x: clip;
+}
+
 select option {
     padding: 10px;
     background: white;

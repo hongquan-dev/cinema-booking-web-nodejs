@@ -9,6 +9,8 @@ import useNotification from '../../../hooks/useNotification';
 import usePendingOrder from '../../../hooks/usePendingOrder';
 import bookingApi from '../../../services/bookingApi';
 import ContentModal from '../../../components/user/common/ContentModal';
+import SeatMap from '../../../components/user/booking/SeatMap';
+import BookingSummaryBar from '../../../components/user/booking/BookingSummaryBar';
 import ticketPriceApi from '../../../services/ticketPriceApi';
 import { toPriceFormat } from '../../../utils/priceFormat';
 import defaultMoviePoster from '../../../assets/default_movie_poster.jpg';
@@ -227,7 +229,7 @@ const MovieBookingPage = () => {
 
             <main className="grow">
                 {/* HERO SECTION: Movie Banner with Blur Effect */}
-                <div className="relative w-full py-6 px-4 overflow-hidden border-b border-gray-900 pb-10">
+                <div className="relative w-full px-4 pt-4 pb-6 md:pt-6 md:pb-10 overflow-hidden border-b border-gray-900">
                     {isMovieDetailsOpen && (
                         <ContentModal
                             title="Chi tiết nội dung"
@@ -243,9 +245,9 @@ const MovieBookingPage = () => {
                     ></div>
 
                     {/* Content Wrapper */}
-                    <div className="relative max-w-4xl mx-auto flex flex-col md:flex-row gap-1 md:gap-10">
+                    <div className="relative max-w-4xl mx-auto flex flex-row items-start gap-4 md:gap-10">
                         {/* Movie Poster Card */}
-                        <div className="w-37.5 sm:w-37.5 md:w-65 shrink-0 shadow-black/60">
+                        <div className="w-28 sm:w-40 md:w-65 shrink-0 shadow-black/60">
                             <img
                                 src={movie?.posterUrl || defaultMoviePoster}
                                 alt="Movie Poster"
@@ -255,20 +257,20 @@ const MovieBookingPage = () => {
                         </div>
 
                         {/* Movie Content Details */}
-                        <div className="grow pt-2">
-                            <div className="flex items-center gap-3 mb-3">
-                                <h3 className="text-xl md:text-2xl font-bold tracking-wider uppercase">{movie?.movieName || 'Tên phim'}</h3>
-                                <span className="border border-white text-white text-[16px] px-2 py-1 rounded-lg font-bold">{roomType}</span>
+                        <div className="grow min-w-0 md:pt-2">
+                            <div className="flex flex-wrap items-start md:items-center gap-2 md:gap-3 mb-2 md:mb-3">
+                                <h3 className="text-base sm:text-xl md:text-2xl font-bold tracking-wider uppercase leading-snug">{movie?.movieName || 'Tên phim'}</h3>
+                                <span className="border border-white text-white text-xs md:text-[16px] px-1.5 md:px-2 py-0.5 md:py-1 rounded-md md:rounded-lg font-bold">{roomType}</span>
                             </div>
 
                             {/* Meta Info Grid */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-0 md:gap-y-2 text-[14px] md:mb-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-0 md:gap-y-2 text-[13px] md:text-[14px] md:mb-6">
                                 <div>
                                     <p className="mb-1.5">{movie?.selectedGenres?.map(g => g).join(", ") || 'Thể loại'}</p>
                                     <p className="hidden md:block md:mb-1.5">Diễn viên: {movie?.selectedActors?.map(a => a).join(", ") || 'Diễn viên'}</p>
                                 </div>
                                 <div>
-                                    <div className="flex gap-10 mb-1.5">
+                                    <div className="flex flex-wrap gap-x-4 md:gap-x-10 mb-1.5">
                                         <span>{movie?.selectedCountries?.map(c => c).join(", ") || 'Quốc gia'}</span>
                                         <span>{movie?.duration || 'Thời lượng'} phút</span>
                                     </div>
@@ -282,12 +284,12 @@ const MovieBookingPage = () => {
                             </div>
 
                             {/* Censorship Info */}
-                            <p className="md:mt-3 text-red-600 text-[14px] italic">
+                            <p className="md:mt-3 text-red-600 text-[12px] md:text-[14px] italic">
                                 Kiểm duyệt: T{movie?.ageRating || 'Độ tuổi'} - Phim được phổ biến đến người xem từ đủ {movie?.ageRating || 'Độ tuổi'} tuổi trở lên ({movie?.ageRating || 'Độ tuổi'}+).
                             </p>
 
                             {/* Action Buttons */}
-                            <div className="flex items-center gap-6 text-[14px] mt-2">
+                            <div className="flex items-center gap-6 text-[13px] md:text-[14px] mt-2">
                                 <button className="underline underline-offset-3 cursor-pointer" onClick={() => setIsMovieDetailsOpen(true)}>Chi tiết nội dung</button>
                             </div>
                         </div>
@@ -355,7 +357,7 @@ const MovieBookingPage = () => {
                     </div>
 
                     {/* Screen */}
-                    <div className="w-full max-w-2xl mb-15 px-4">
+                    <div className="w-full max-w-2xl mb-8 md:mb-15 px-4">
                         <h2 className="text-center text-white font-bold text-lg mb-4 tracking-wider">
                             {selectedShowtime?.roomName}
                         </h2>
@@ -363,86 +365,9 @@ const MovieBookingPage = () => {
                         <p className="text-center text-gray-500 text-[10px] mt-2 tracking-[0.4em] uppercase">Màn hình</p>
                     </div>
 
-                    {/* Dynamic Seat Map */}
-                    <div className="flex flex-col gap-3 mb-10 overflow-x-auto w-full no-scrollbar items-center p-1">
-                        {groupedSeats.map((row, rIdx) => (
-                            <div key={rIdx} className="flex gap-2 min-w-max">
-                                {row.map((seat) => {
-                                    const isSelected = selectedSeats.find(s => s.id === seat.id);
+                    <SeatMap groupedSeats={groupedSeats} selectedSeats={selectedSeats} onSeatClick={handleSeatClick} />
 
-                                    const staticColor = seat.seatType === "VIP" ? "#f97316" : "#2d343c";
-
-                                    return (
-                                        <button
-                                            key={seat.id}
-                                            disabled={seat.reserved}
-                                            onClick={() => handleSeatClick(seat)}
-                                            style={{
-                                                backgroundColor: seat.reserved ? '#1a1d23' : (isSelected ? '#3b82f6' : staticColor),
-                                            }}
-                                            className={`
-                                                w-8 h-8 md:w-10 md:h-10 rounded-md flex items-center justify-center
-                                                text-[10px] md:text-xs font-bold transition-all duration-200
-                                                ${seat.reserved ? 'cursor-not-allowed opacity-20 grayscale' : 'hover:scale-110 active:scale-95 cursor-pointer'}
-                                                ${isSelected ? 'ring-1 ring-white shadow-[0_0_10px_#3b82f6]' : ''}
-                                            `}
-                                        >
-                                            {seat.reserved ? 'X' : seat.seatNumber}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        ))}
-                    </div>
-
-                    {/* Legend */}
-                    <div className="flex flex-wrap justify-center gap-3 md:gap-6 text-[12px] text-gray-400 mb-10 border-t border-gray-800 pt-4 w-full">
-                        <div className="flex items-center gap-2">
-                            <div className="w-4.5 h-4.5 bg-[#2d343c] rounded-sm"></div><span>Ghế thường</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="w-4.5 h-4.5 bg-[#f97316] rounded-sm"></div><span>Ghế VIP</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="w-4.5 h-4.5 bg-[#3b82f6] rounded-sm shadow-[0_0_5px_#3b82f6]"></div><span>Ghế bạn chọn</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <div className="w-4.5 h-4.5 bg-[#1a1d23] opacity-40 rounded-sm flex items-center justify-center text-[8px]">X</div><span>Đã bán</span>
-                        </div>
-                    </div>
-
-                    {/* Temporary Payment Bar */}
-                    <div className="w-full px-10">
-                        <div className="w-full bg-[#10141b] p-4 rounded-xl flex flex-col md:flex-row justify-between items-center gap-6 border border-gray-800 mb-11">
-                            <div className="text-center md:text-left">
-                                <p className="text-sm text-gray-400 mb-1">Ghế đã chọn:</p>
-                                <div className="flex flex-wrap gap-2 justify-center md:justify-start">
-                                    {selectedSeats.length > 0 ? selectedSeats.map(s => (
-                                        <span key={s.id} className="text-white font-bold bg-gray-800 px-2 py-1 rounded text-xs">
-                                            {s.seatNumber}
-                                        </span>
-                                    )) : <span className="text-gray-600 italic text-sm">Chưa chọn ghế</span>}
-                                </div>
-                            </div>
-                            <div className="flex flex-col md:flex-row items-center gap-6">
-                                <div className="text-center md:text-right">
-                                    <p className="text-sm text-gray-400">Tổng tiền thanh toán</p>
-                                    <p className="text-lg font-semibold text-[#e51932]">{totalPrice.toLocaleString()} đ</p>
-                                </div>
-                                <button
-                                    disabled={selectedSeats.length === 0}
-                                    className={`px-10 py-3 rounded-full font-bold text-sm uppercase tracking-wider transition-all cursor-pointer
-                                    ${selectedSeats.length > 0
-                                            ? 'bg-[#e51932] hover:bg-red-700 shadow-lg shadow-red-900/20'
-                                            : 'bg-gray-800 text-gray-500 cursor-not-allowed'}
-                                `}
-                                    onClick={handleConfirmBooking}
-                                >
-                                    Tiếp tục
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                    <BookingSummaryBar selectedSeats={selectedSeats} totalPrice={totalPrice} onContinue={handleConfirmBooking} />
                 </div>
             </main>
             <Footer />

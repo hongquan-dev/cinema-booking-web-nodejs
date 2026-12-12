@@ -143,6 +143,8 @@ const ChatBot = () => {
     const isClientRoute = !location.pathname.startsWith('/admin') &&
         !location.pathname.startsWith('/login') &&
         !location.pathname.startsWith('/signup');
+    // Trang chọn ghế có thanh "Tiếp tục" dính đáy màn hình trên điện thoại: nút chat nằm cao hơn để không che nó
+    const isBookingRoute = location.pathname.startsWith('/booking/');
 
     useEffect(() => {
         const handleClickOutside = (event) => {
@@ -175,31 +177,31 @@ const ChatBot = () => {
                 />
             )}
 
-            <div className="fixed bottom-5 right-5 md:bottom-8 md:right-6 z-[9999]" ref={chatRef}>
+            <div className={`fixed right-4 md:bottom-8 md:right-6 z-[9999] ${isBookingRoute ? 'bottom-24' : 'bottom-5'}`} ref={chatRef}>
                 {/* Chat Window */}
                 {isOpen && (
                     <div className={`
                         ${isExpanded
-                            ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95vw] h-[95vh] max-w-[1300px] z-[10000]'
-                            : 'absolute bottom-18 right-0 md:bottom-0 md:right-20 w-[380px] md:w-[450px] md:h-[600px] h-[550px]'
+                            ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95vw] h-[95dvh] max-w-[1300px] z-[10000]'
+                            : `fixed inset-x-3 top-[max(1rem,calc(100dvh-640px))] ${isBookingRoute ? 'bottom-40' : 'bottom-20'} sm:inset-x-auto sm:top-auto sm:absolute sm:bottom-18 sm:right-0 md:bottom-0 md:right-20 sm:w-[380px] md:w-[450px] sm:h-[550px] md:h-[600px]`
                         } 
                         bg-[#111827]/90 backdrop-blur-xl border border-white/10 rounded-[15px] shadow-2xl flex flex-col overflow-hidden chat-window-animation origin-bottom-right transition-all duration-300
                     `}>
                         {/* Header */}
                         <div className="py-3 px-4 border-b border-white/10 flex items-center justify-between bg-gradient-to-r from-blue-600/20 to-purple-600/20">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-400 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-blue-400 via-purple-500 to-pink-500 flex items-center justify-center shadow-lg">
                                     <ChatBotIcon size={28} className="text-white" />
                                 </div>
-                                <div>
-                                    <h3 className="font-bold text-white text-md">Trợ lý ảo Nation Cinema Center</h3>
+                                <div className="min-w-0">
+                                    <h3 className="font-bold text-white text-sm sm:text-base truncate">Trợ lý ảo Nation Cinema Center</h3>
                                     <div className="flex items-center gap-1.5">
                                         <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse shadow-[0_0_8px_#22c55e]"></span>
                                         <span className="text-[10px] text-gray-400 font-medium uppercase tracking-wider">Trực tuyến</span>
                                     </div>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1 shrink-0">
                                 <button
                                     onClick={() => setIsExpanded(!isExpanded)}
                                     className="p-1.5 hover:bg-white/10 rounded-full transition-colors text-white/70 hover:text-white cursor-pointer"

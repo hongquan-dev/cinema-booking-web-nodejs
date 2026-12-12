@@ -52,6 +52,15 @@ const HomePage = () => {
         return () => clearInterval(slideInterval);
     }, [bannerIndex]);
 
+    // Vuốt ngang trên điện thoại để chuyển banner (nút mũi tên chỉ hiện khi rê chuột trên desktop)
+    const [touchStartX, setTouchStartX] = useState(null);
+    const handleBannerTouchEnd = (e) => {
+        if (touchStartX === null) return;
+        const deltaX = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(deltaX) > 40) (deltaX < 0 ? nextSlide : prevSlide)();
+        setTouchStartX(null);
+    };
+
     useEffect(() => {
         // The session is restored once per page load (refresh cookie + GET /api/users/me, see AuthSession);
         // the role comes from the server, never from localStorage (OWASP A01-10).
@@ -219,7 +228,11 @@ const HomePage = () => {
             <HeaderClient />
 
             {/* Hero Section */}
-            <section className="relative w-full h-[300px] md:h-[400px] lg:h-[550px] bg-gray-900 overflow-hidden group">
+            <section
+                className="relative w-full h-[220px] sm:h-[300px] md:h-[400px] lg:h-[550px] bg-gray-900 overflow-hidden group"
+                onTouchStart={(e) => setTouchStartX(e.touches[0].clientX)}
+                onTouchEnd={handleBannerTouchEnd}
+            >
                 <div
                     className="flex w-full h-full transition-transform duration-700 ease-out"
                     style={{ transform: `translateX(-${bannerIndex * 100}%)` }}
@@ -227,23 +240,23 @@ const HomePage = () => {
                     {banners.map((banner) => (
                         <div key={banner.id} className="w-full h-full shrink-0 relative">
                             <img src={banner.image} alt={banner.title} className="w-full h-full object-cover opacity-50" />
-                            <div className="absolute inset-0 flex flex-col items-start justify-center px-12 md:px-24">
-                                <span className="text-red-500 font-bold tracking-[0.2em] mb-2 text-sm md:text-base uppercase whitespace-nowrap">{banner.header}</span>
-                                <h1 className="text-4xl md:text-6xl font-black mb-4 uppercase tracking-tighter max-w-2xl leading-none whitespace-nowrap">{banner.title}</h1>
-                                <p className="text-gray-300 text-lg md:text-xl mb-8 font-light italic whitespace-nowrap">"{banner.subtitle}"</p>
+                            <div className="absolute inset-0 flex flex-col items-start justify-center px-6 sm:px-12 md:px-24 pb-6 md:pb-0">
+                                <span className="text-red-500 font-bold tracking-[0.2em] mb-1.5 md:mb-2 text-[11px] sm:text-sm md:text-base uppercase md:whitespace-nowrap">{banner.header}</span>
+                                <h1 className="text-[26px] sm:text-4xl md:text-6xl font-black mb-2 md:mb-4 uppercase tracking-tighter max-w-[85%] md:max-w-2xl leading-none md:whitespace-nowrap">{banner.title}</h1>
+                                <p className="text-gray-300 text-sm sm:text-lg md:text-xl mb-4 md:mb-8 font-light italic md:whitespace-nowrap">"{banner.subtitle}"</p>
                             </div>
                         </div>
                     ))}
                 </div>
 
-                <button onClick={prevSlide} className="cursor-pointer absolute top-1/2 left-4 -translate-y-1/2 bg-black/30 hover:bg-black/60 p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all z-20">
+                <button onClick={prevSlide} className="hidden md:block cursor-pointer absolute top-1/2 left-4 -translate-y-1/2 bg-black/30 hover:bg-black/60 p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all z-20">
                     <FaChevronLeft size={24} />
                 </button>
-                <button onClick={nextSlide} className="cursor-pointer absolute top-1/2 right-4 -translate-y-1/2 bg-black/30 hover:bg-black/60 p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all z-20">
+                <button onClick={nextSlide} className="hidden md:block cursor-pointer absolute top-1/2 right-4 -translate-y-1/2 bg-black/30 hover:bg-black/60 p-3 rounded-full opacity-0 group-hover:opacity-100 transition-all z-20">
                     <FaChevronRight size={24} />
                 </button>
 
-                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex gap-2 z-20">
+                <div className="absolute bottom-4 md:bottom-6 left-1/2 -translate-x-1/2 flex gap-2 z-20">
                     {banners.map((_, index) => (
                         <div
                             key={index}
@@ -252,7 +265,7 @@ const HomePage = () => {
                         />
                     ))}
                 </div>
-                <div className="absolute bottom-0 w-full h-32 bg-gradient-to-t from-[#060b11] to-transparent z-10"></div>
+                <div className="absolute bottom-0 w-full h-20 md:h-32 bg-gradient-to-t from-[#060b11] to-transparent z-10"></div>
             </section>
 
             {/* Main Content Section */}
@@ -265,10 +278,10 @@ const HomePage = () => {
                         <div className="flex items-center justify-between mb-6 px-4 lg:px-0">
                             <div className="flex items-center gap-2">
                                 <div className="w-4 h-4 bg-red-500 rounded-full shadow-[0_0_10px_rgba(239,68,68,0.5)]"></div>
-                                <h2 className="text-xl font-bold tracking-tight text-white">Phim ngày {currentDate?.display} </h2>
+                                <h2 className="text-lg md:text-xl font-bold tracking-tight text-white">Phim ngày {currentDate?.display} </h2>
                             </div>
 
-                            <p className="text-[14px] text-gray-200 hover:text-red-500 underline underline-offset-4 cursor-pointer transition-colors duration-300 italic mr-2"
+                            <p className="text-[13px] md:text-[14px] text-gray-200 hover:text-red-500 underline underline-offset-4 cursor-pointer transition-colors duration-300 italic md:mr-2 shrink-0"
                                 onClick={() => navigate('/showtimes')}>
                                 Xem tất cả
                             </p>
@@ -288,11 +301,11 @@ const HomePage = () => {
                                     <Swiper
                                         modules={[Pagination]}
                                         pagination={{ clickable: true }}
-                                        spaceBetween={16}
-                                        slidesPerView={1.2}
+                                        spaceBetween={12}
+                                        slidesPerView={1.6}
                                         breakpoints={{
-                                            375: { slidesPerView: 1.5 },
-                                            480: { slidesPerView: 2.2 },
+                                            340: { slidesPerView: 2.1 },
+                                            480: { slidesPerView: 2.4 },
                                             640: { slidesPerView: 2.8 },
                                             768: { slidesPerView: 3.2 },
                                             900: { slidesPerView: 3.5 },
@@ -321,7 +334,7 @@ const HomePage = () => {
                         <div className="flex items-center justify-between mb-6 mt-0 border-t border-gray-700 pt-5 px-4 lg:px-0 lg:mt-10">
                             <div className="flex items-center gap-2">
                                 <div className="w-4 h-4 bg-red-500 rounded-full shadow-[0_0_10px_rgba(239,68,68,0.5)]"></div>
-                                <h2 className="text-xl font-bold tracking-tight text-white">Phim sắp chiếu</h2>
+                                <h2 className="text-lg md:text-xl font-bold tracking-tight text-white">Phim sắp chiếu</h2>
                             </div>
                         </div>
 
@@ -339,11 +352,11 @@ const HomePage = () => {
                                     <Swiper
                                         modules={[Pagination]}
                                         pagination={{ clickable: true }}
-                                        spaceBetween={16}
-                                        slidesPerView={1.2}
+                                        spaceBetween={12}
+                                        slidesPerView={1.6}
                                         breakpoints={{
-                                            375: { slidesPerView: 1.5 },
-                                            480: { slidesPerView: 2.2 },
+                                            340: { slidesPerView: 2.1 },
+                                            480: { slidesPerView: 2.4 },
                                             640: { slidesPerView: 2.8 },
                                             768: { slidesPerView: 3.2 },
                                             900: { slidesPerView: 3.5 },

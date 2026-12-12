@@ -35,7 +35,7 @@ const ShowtimePreviewCard = ({ movie, showtimes, roomType, dateList }) => {
       <div className="relative flex-1 p-3 sm:p-5 min-w-0">
 
         {/* Top Right Badge */}
-        <div className="absolute top-4 right-5 px-2 py-1 border border-gray-600 rounded-md text-[10px] sm:text-[12px] font-bold text-gray-300">
+        <div className="absolute top-3 right-3 sm:top-4 sm:right-5 px-1.5 sm:px-2 py-0.5 sm:py-1 border border-gray-600 rounded-md text-[10px] sm:text-[12px] font-bold text-gray-300">
           {roomType}
         </div>
 
@@ -46,7 +46,7 @@ const ShowtimePreviewCard = ({ movie, showtimes, roomType, dateList }) => {
         </div>
 
         {/* Title */}
-        <h2 className="text-[14px] sm:text-[16px] font-bold mt-0 sm:mt-2 tracking-wide uppercase leading-tight pr-10 sm:whitespace-normal">
+        <h2 className="text-[14px] sm:text-[16px] font-bold mt-0 sm:mt-2 tracking-wide uppercase leading-tight pr-14 sm:pr-16 sm:whitespace-normal">
           {movie.movieName} - <span className="text-red-500">T{movie.ageRating}</span>
         </h2>
 

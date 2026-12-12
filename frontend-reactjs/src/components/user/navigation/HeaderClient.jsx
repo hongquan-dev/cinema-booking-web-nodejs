@@ -54,6 +54,14 @@ const HeaderClient = () => {
 
     const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
+    // Mobile drawer open: the page behind does not scroll
+    useEffect(() => {
+        if (!isSidebarOpen) return undefined;
+        const previous = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = previous; };
+    }, [isSidebarOpen]);
+
     return (
         <>
             {/* --- Main Header --- */}
@@ -144,7 +152,7 @@ const HeaderClient = () => {
                     </div>
 
                     {/* Mobile Menu Toggle */}
-                    <button className="min-[1200px]:hidden p-2 text-white hover:text-white cursor-pointer" onClick={toggleSidebar}>
+                    <button className="min-[1200px]:hidden p-2 -mr-2 text-white hover:text-white cursor-pointer" onClick={toggleSidebar} aria-label="Mở menu">
                         <Menu size={26} />
                     </button>
                 </div>
@@ -152,17 +160,25 @@ const HeaderClient = () => {
 
             {/* Overlay */}
             <div
-                className={`fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity duration-300 z-[1000] ${isSidebarOpen ? 'opacity-100 visible' : 'opacity-0 invisible'
+                className={`fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity duration-300 z-[10000] ${isSidebarOpen ? 'opacity-100 visible' : 'opacity-0 invisible'
                     }`}
                 onClick={toggleSidebar}
             ></div>
 
             {/* Sidebar Panel */}
-            <div className={`fixed top-0 right-0 h-full w-50 bg-[#141a21] z-[1001] shadow-2xl transform transition-transform duration-500 ease-out ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
+            <div className={`fixed top-0 right-0 h-full w-64 max-w-[80vw] bg-[#141a21] z-[10001] shadow-2xl transform transition-transform duration-500 ease-out ${isSidebarOpen ? 'translate-x-0' : 'translate-x-full'
                 }`}>
-                <div className="pt-4 pb-8 px-4 flex flex-col h-full">
-                    <div className="flex justify-end mb-4">
-                        <button onClick={toggleSidebar} className="text-white hover:text-white transition-transform hover:rotate-90 duration-300">
+                <div className="pt-4 pb-[calc(2rem+env(safe-area-inset-bottom))] px-4 flex flex-col h-full overflow-y-auto">
+                    <div className="flex items-center justify-between gap-3 mb-4">
+                        {isLoggedIn ? (
+                            <div className="flex items-center gap-2 min-w-0">
+                                <div className="w-8 h-8 shrink-0 rounded-full bg-gray-700 flex items-center justify-center border border-gray-600">
+                                    <User size={18} className="text-gray-300" />
+                                </div>
+                                <span className="font-medium text-[15px] text-white truncate">{displayName()}</span>
+                            </div>
+                        ) : <span />}
+                        <button onClick={toggleSidebar} aria-label="Đóng menu" className="shrink-0 text-white hover:text-white transition-transform hover:rotate-90 duration-300 cursor-pointer">
                             <X size={26} />
                         </button>
                     </div>
@@ -188,7 +204,7 @@ const HeaderClient = () => {
                                 <button onClick={() => { navigate('/login'); toggleSidebar(); }} className="w-full py-3 rounded-xl bg-gradient-to-r from-red-700 to-red-500 text-white font-bold text-sm tracking-wide shadow-lg shadow-red-900/20">
                                     Đăng nhập
                                 </button>
-                                <button onClick={() => { navigate('/register'); toggleSidebar(); }} className="w-full py-3 rounded-xl border border-white/10 bg-white/5 text-gray-200 font-medium text-sm">
+                                <button onClick={() => { navigate('/signup'); toggleSidebar(); }} className="w-full py-3 rounded-xl border border-white/10 bg-white/5 text-gray-200 font-medium text-sm">
                                     Đăng ký
                                 </button>
                             </>

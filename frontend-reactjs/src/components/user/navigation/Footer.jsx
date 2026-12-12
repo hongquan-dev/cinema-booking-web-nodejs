@@ -15,7 +15,7 @@ const Footer = () => {
 
     return (
         <footer className="bg-[#10141b] text-gray-400 border-t border-gray-800">
-            <div className="max-w-6xl mx-auto flex flex-col items-center text-center md:space-y-8 space-y-6 py-8 md:px-4 px-6">
+            <div className="max-w-6xl mx-auto flex flex-col items-center text-center md:space-y-8 space-y-6 pt-8 pb-20 md:pb-8 md:px-4 px-6">
 
                 {/* 1. Top Navigation Links */}
                 <div className="flex flex-wrap justify-center gap-4 md:gap-6 md:gap-10 md:text-[16px] text-[14px]">

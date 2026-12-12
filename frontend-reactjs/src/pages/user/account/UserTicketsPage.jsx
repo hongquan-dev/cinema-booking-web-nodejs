@@ -192,7 +192,7 @@ const UserTicketsPage = () => {
 
                 {/* Pagination */}
                 {totalPages > 1 && (
-                    <div className="flex justify-center items-center gap-2 mt-8 md:mt-10">
+                    <div className="flex flex-wrap justify-center items-center gap-2 mt-8 md:mt-10">
                         <button
                             onClick={() => handlePageChange(currentPage - 1)}
                             disabled={currentPage === 1}
@@ -201,7 +201,7 @@ const UserTicketsPage = () => {
                             <ChevronLeft className="w-5 h-5" />
                         </button>
 
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap justify-center gap-2">
                             {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                                 <button
                                     key={page}
