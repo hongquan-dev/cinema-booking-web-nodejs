@@ -17,7 +17,7 @@ import showtimeApi from '../../services/showtimeApi';
 import movieApi from '../../services/movieApi';
 import postApi from '../../services/postApi';
 import movieShowDateApi from '../../services/movieShowDateApi';
-import { formatShowDate, localDateString, upcomingShowDates } from '../../utils/showDates';
+import { formatShowDate, homeShowDates, localDateString, upcomingShowDates } from '../../utils/showDates';
 import cinemaApi from '../../services/cinemaApi';
 import Banner1 from '../../assets/banner/banner1.webp';
 import Banner2 from '../../assets/banner/banner2.webp';
@@ -74,29 +74,36 @@ const HomePage = () => {
         return () => { cancelled = true; };
     }, []);
 
+    // today on the viewer's clock; the selected date chip (currentDate) starts on it
+    const [today] = useState(() => localDateString());
+    const [showDates, setShowDates] = useState([]);
     const [currentDate, setCurrentDate] = useState(null);
     const [cinemaId, setCinemaId] = useState("");
 
-    // The home page always shows today's movies (viewer's clock), whatever show dates the admin configured
+    // Date chips: today (always) then the later show dates configured by the admin, if any
     useEffect(() => {
-        const fetchCurrentDate = async () => {
-            const today = localDateString();
-            let todayDate = formatShowDate(today);
+        const fetchShowDates = async () => {
+            let formattedDates = [];
             try {
                 const res = await movieShowDateApi.getAll();
                 if (res.data && res.data.length > 0) {
-                    const formattedDates = res.data.map(dateItem => formatShowDate(dateItem.showDate, dateItem.id));
+                    formattedDates = res.data.map(dateItem => formatShowDate(dateItem.showDate, dateItem.id));
                     // the showtime page reuses this list: past dates are left out
                     localStorage.setItem('movieShowDates', JSON.stringify(upcomingShowDates(formattedDates, today)));
-                    todayDate = formattedDates.find(d => d.fullDate === today) || todayDate;
                 }
             } catch (error) {
                 console.error("Error fetching show dates:", error);
             }
-            setCurrentDate({ ...todayDate, active: true });
+            const chips = homeShowDates(formattedDates, today);
+            setShowDates(chips);
+            setCurrentDate({ ...chips[0], active: true });
         };
-        fetchCurrentDate();
-    }, []);
+        fetchShowDates();
+    }, [today]);
+
+    const handleDateClick = (date) => {
+        if (date.fullDate !== currentDate?.fullDate) setCurrentDate({ ...date, active: true });
+    };
 
     const [moviesWithShowtimes, setMoviesWithShowtimes] = useState([]);
     const [moviesComingSoon, setMoviesComingSoon] = useState([]);
@@ -154,14 +161,10 @@ const HomePage = () => {
         fetchShowtimes();
     }, [cinemaId, currentDate]);
 
-    // Call API to get movies coming soon
+    // Call API to get movies coming soon (relative to today, not to the selected date chip)
     useEffect(() => {
         const fetchComingSoon = async () => {
-            if (!currentDate) return;
-
             try {
-                const today = currentDate.fullDate;
-
                 const res = await movieApi.getMovieComingSoon(today);
 
                 setMoviesComingSoon(res.data);
@@ -171,7 +174,7 @@ const HomePage = () => {
         };
 
         fetchComingSoon();
-    }, [currentDate]);
+    }, [today]);
 
     /* Promotions & Events Logic */
     const [allPromotions, setAllPromotions] = useState([]);
@@ -278,7 +281,9 @@ const HomePage = () => {
                         <div className="flex items-center justify-between mb-6 px-4 lg:px-0">
                             <div className="flex items-center gap-2">
                                 <div className="w-4 h-4 bg-red-500 rounded-full shadow-[0_0_10px_rgba(239,68,68,0.5)]"></div>
-                                <h2 className="text-lg md:text-xl font-bold tracking-tight text-white">Phim ngày {currentDate?.display} </h2>
+                                <h2 className="text-lg md:text-xl font-bold tracking-tight text-white">
+                                    Phim {currentDate?.fullDate === today ? 'hôm nay' : `ngày ${currentDate?.display ?? ''}`}
+                                </h2>
                             </div>
 
                             <p className="text-[13px] md:text-[14px] text-gray-200 hover:text-red-500 underline underline-offset-4 cursor-pointer transition-colors duration-300 italic md:mr-2 shrink-0"
@@ -286,6 +291,30 @@ const HomePage = () => {
                                 Xem tất cả
                             </p>
                         </div>
+
+                        {/* Date selector: today + the next show dates (scrolls sideways on phones) */}
+                        {showDates.length > 0 && (
+                            <div className="flex gap-2 md:gap-3 mb-6 px-4 lg:px-0 overflow-x-auto no-scrollbar">
+                                {showDates.map((date) => {
+                                    const isActive = currentDate?.fullDate === date.fullDate;
+                                    return (
+                                        <button
+                                            key={date.fullDate}
+                                            type="button"
+                                            onClick={() => handleDateClick(date)}
+                                            aria-pressed={isActive}
+                                            className={`shrink-0 cursor-pointer px-3 py-1.5 rounded-lg text-center transition-all active:scale-95 ${isActive
+                                                ? "bg-gradient-to-r from-red-700 to-red-500 text-white shadow-lg shadow-red-900/40 border border-red-400"
+                                                : "bg-transparent border border-gray-800 text-gray-400 hover:bg-gray-800 hover:text-white"
+                                                }`}
+                                        >
+                                            <span className="block text-[11px] md:text-xs font-medium">{date.fullDate === today ? 'Hôm nay' : date.weekday}</span>
+                                            <span className="block text-sm font-semibold">{date.day}/{date.month.replace('Th. ', '')}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
 
                         {moviesWithShowtimes.length > 0 ? (
                             <>

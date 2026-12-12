@@ -36,3 +36,18 @@ export const upcomingShowDates = (dates, today = localDateString()) => {
     const upcoming = dates.filter((d) => d?.fullDate >= today);
     return upcoming.length > 0 ? upcoming : dates.slice(-1);
 };
+
+/**
+ * Date chips of the home page: today first (always, even when the admin configured no show date for it), then the
+ * configured show dates after today, ascending and without duplicates. Past dates are left out.
+ * @param {Array<{fullDate: string}>} configured chips built with formatShowDate
+ */
+export const homeShowDates = (configured, today = localDateString()) => {
+    const list = Array.isArray(configured) ? configured.filter((d) => typeof d?.fullDate === 'string') : [];
+    const todayChip = list.find((d) => d.fullDate === today) || formatShowDate(today);
+    const seen = new Set([today]);
+    const later = list
+        .filter((d) => d.fullDate > today && !seen.has(d.fullDate) && seen.add(d.fullDate))
+        .sort((a, b) => a.fullDate.localeCompare(b.fullDate));
+    return [todayChip, ...later];
+};
