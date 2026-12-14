@@ -27,27 +27,17 @@ export const formatShowDate = (fullDate, id = null) => {
 };
 
 /**
- * Show dates from today on, in their original order. When every date is in the past the last one is kept,
- * so the pages still have a date to display.
- * @param {Array<{fullDate: string}>} dates
+ * Date chips from the show dates the admin configured (rows of GET /api/admin/movie-show-dates): ascending and
+ * without duplicates. Deliberately not compared with today: the client pages show exactly what the admin entered,
+ * and the admin keeps the list up to date. The home page uses the first one, the showtime page lists them all.
+ * @param {Array<{id: string, showDate: string}>} rows
  */
-export const upcomingShowDates = (dates, today = localDateString()) => {
-    if (!Array.isArray(dates) || dates.length === 0) return [];
-    const upcoming = dates.filter((d) => d?.fullDate >= today);
-    return upcoming.length > 0 ? upcoming : dates.slice(-1);
-};
-
-/**
- * Date chips of the home page: today first (always, even when the admin configured no show date for it), then the
- * configured show dates after today, ascending and without duplicates. Past dates are left out.
- * @param {Array<{fullDate: string}>} configured chips built with formatShowDate
- */
-export const homeShowDates = (configured, today = localDateString()) => {
-    const list = Array.isArray(configured) ? configured.filter((d) => typeof d?.fullDate === 'string') : [];
-    const todayChip = list.find((d) => d.fullDate === today) || formatShowDate(today);
-    const seen = new Set([today]);
-    const later = list
-        .filter((d) => d.fullDate > today && !seen.has(d.fullDate) && seen.add(d.fullDate))
-        .sort((a, b) => a.fullDate.localeCompare(b.fullDate));
-    return [todayChip, ...later];
+export const configuredShowDates = (rows) => {
+    const byDate = new Map();
+    for (const row of Array.isArray(rows) ? rows : []) {
+        if (typeof row?.showDate === 'string' && !byDate.has(row.showDate)) {
+            byDate.set(row.showDate, formatShowDate(row.showDate, row.id));
+        }
+    }
+    return [...byDate.values()].sort((a, b) => a.fullDate.localeCompare(b.fullDate));
 };

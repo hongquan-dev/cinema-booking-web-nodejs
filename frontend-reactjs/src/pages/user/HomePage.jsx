@@ -17,7 +17,8 @@ import showtimeApi from '../../services/showtimeApi';
 import movieApi from '../../services/movieApi';
 import postApi from '../../services/postApi';
 import movieShowDateApi from '../../services/movieShowDateApi';
-import { formatShowDate, homeShowDates, localDateString, upcomingShowDates } from '../../utils/showDates';
+import { configuredShowDates, localDateString } from '../../utils/showDates';
+import { groupByMovie } from '../../utils/movieFormats';
 import cinemaApi from '../../services/cinemaApi';
 import Banner1 from '../../assets/banner/banner1.webp';
 import Banner2 from '../../assets/banner/banner2.webp';
@@ -74,36 +75,25 @@ const HomePage = () => {
         return () => { cancelled = true; };
     }, []);
 
-    // today on the viewer's clock; the selected date chip (currentDate) starts on it
+    // today on the viewer's clock, used for the "coming soon" list and the heading
     const [today] = useState(() => localDateString());
-    const [showDates, setShowDates] = useState([]);
+    // the first show date configured by the admin; null until loaded, or when none is configured
     const [currentDate, setCurrentDate] = useState(null);
     const [cinemaId, setCinemaId] = useState("");
 
-    // Date chips: today (always) then the later show dates configured by the admin, if any
+    // The "now showing" movies are those of the first show date in the admin's list, whatever today's date is
     useEffect(() => {
-        const fetchShowDates = async () => {
-            let formattedDates = [];
+        const fetchFirstShowDate = async () => {
             try {
                 const res = await movieShowDateApi.getAll();
-                if (res.data && res.data.length > 0) {
-                    formattedDates = res.data.map(dateItem => formatShowDate(dateItem.showDate, dateItem.id));
-                    // the showtime page reuses this list: past dates are left out
-                    localStorage.setItem('movieShowDates', JSON.stringify(upcomingShowDates(formattedDates, today)));
-                }
+                const [firstDate] = configuredShowDates(res.data);
+                setCurrentDate(firstDate ? { ...firstDate, active: true } : null);
             } catch (error) {
                 console.error("Error fetching show dates:", error);
             }
-            const chips = homeShowDates(formattedDates, today);
-            setShowDates(chips);
-            setCurrentDate({ ...chips[0], active: true });
         };
-        fetchShowDates();
-    }, [today]);
-
-    const handleDateClick = (date) => {
-        if (date.fullDate !== currentDate?.fullDate) setCurrentDate({ ...date, active: true });
-    };
+        fetchFirstShowDate();
+    }, []);
 
     const [moviesWithShowtimes, setMoviesWithShowtimes] = useState([]);
     const [moviesComingSoon, setMoviesComingSoon] = useState([]);
@@ -142,14 +132,8 @@ const HomePage = () => {
                 // Get showtimes by cinema and date
                 const res = await showtimeApi.getGrouped(currentCinemaId, currentDate.fullDate);
 
-                const formattedMovies = res.data.map(item => ({
-                    id: `${item.movie.id}-${item.roomType}`,
-                    movie: item.movie,
-                    roomType: item.roomType,
-                    showtimes: item.showtimes,
-                }));
-
-                setMoviesWithShowtimes(formattedMovies);
+                // one card per movie; a click opens its default format (2D, else 3D, else IMAX)
+                setMoviesWithShowtimes(groupByMovie(res.data));
             } catch (error) {
                 console.error("Error fetching showtimes:", error);
                 setMoviesWithShowtimes([]);
@@ -161,7 +145,7 @@ const HomePage = () => {
         fetchShowtimes();
     }, [cinemaId, currentDate]);
 
-    // Call API to get movies coming soon (relative to today, not to the selected date chip)
+    // Call API to get movies coming soon (relative to today, not to the configured show date)
     useEffect(() => {
         const fetchComingSoon = async () => {
             try {
@@ -282,7 +266,7 @@ const HomePage = () => {
                             <div className="flex items-center gap-2">
                                 <div className="w-4 h-4 bg-red-500 rounded-full shadow-[0_0_10px_rgba(239,68,68,0.5)]"></div>
                                 <h2 className="text-lg md:text-xl font-bold tracking-tight text-white">
-                                    Phim {currentDate?.fullDate === today ? 'hôm nay' : `ngày ${currentDate?.display ?? ''}`}
+                                    {currentDate ? `Phim ${currentDate.fullDate === today ? 'hôm nay' : `ngày ${currentDate.display}`}` : 'Phim đang chiếu'}
                                 </h2>
                             </div>
 
@@ -292,36 +276,12 @@ const HomePage = () => {
                             </p>
                         </div>
 
-                        {/* Date selector: today + the next show dates (scrolls sideways on phones) */}
-                        {showDates.length > 0 && (
-                            <div className="flex gap-2 md:gap-3 mb-6 px-4 lg:px-0 overflow-x-auto no-scrollbar">
-                                {showDates.map((date) => {
-                                    const isActive = currentDate?.fullDate === date.fullDate;
-                                    return (
-                                        <button
-                                            key={date.fullDate}
-                                            type="button"
-                                            onClick={() => handleDateClick(date)}
-                                            aria-pressed={isActive}
-                                            className={`shrink-0 cursor-pointer px-3 py-1.5 rounded-lg text-center transition-all active:scale-95 ${isActive
-                                                ? "bg-gradient-to-r from-red-700 to-red-500 text-white shadow-lg shadow-red-900/40 border border-red-400"
-                                                : "bg-transparent border border-gray-800 text-gray-400 hover:bg-gray-800 hover:text-white"
-                                                }`}
-                                        >
-                                            <span className="block text-[11px] md:text-xs font-medium">{date.fullDate === today ? 'Hôm nay' : date.weekday}</span>
-                                            <span className="block text-sm font-semibold">{date.day}/{date.month.replace('Th. ', '')}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-
                         {moviesWithShowtimes.length > 0 ? (
                             <>
                                 {/* Card Grid for desktop */}
                                 <div className="hidden lg:grid lg:grid-cols-4 gap-x-5 gap-y-10">
                                     {moviesWithShowtimes.map((item) => (
-                                        <MoviePreviewCard key={item.id} movie={item.movie} roomType={item.roomType} onClick={() => handleMovieClick(item.movie, item.roomType)} paddingBottom="" />
+                                        <MoviePreviewCard key={item.id} movie={item.movie} roomType={item.formats.join(', ')} onClick={() => handleMovieClick(item.movie, item.formats[0])} paddingBottom="" />
                                     ))}
                                 </div>
 
@@ -346,7 +306,7 @@ const HomePage = () => {
                                     >
                                         {moviesWithShowtimes.map((item) => (
                                             <SwiperSlide key={item.id}>
-                                                <MoviePreviewCard movie={item.movie} roomType={item.roomType} onClick={() => handleMovieClick(item.movie, item.roomType)} />
+                                                <MoviePreviewCard movie={item.movie} roomType={item.formats.join(', ')} onClick={() => handleMovieClick(item.movie, item.formats[0])} />
                                             </SwiperSlide>
                                         ))}
                                     </Swiper>

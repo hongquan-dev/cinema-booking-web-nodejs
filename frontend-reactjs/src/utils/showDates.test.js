@@ -1,29 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatShowDate, homeShowDates, localDateString, upcomingShowDates } from "./showDates.js";
-
-const dates = ["2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12"].map((fullDate) => ({ fullDate }));
+import { configuredShowDates, formatShowDate, localDateString } from "./showDates.js";
 
 test("localDateString uses the local calendar day", () => {
     assert.equal(localDateString(new Date(2026, 11, 10, 0, 5)), "2026-12-10");
     assert.equal(localDateString(new Date(2026, 0, 3, 23, 59)), "2026-01-03");
-});
-
-test("drops dates before today and keeps today", () => {
-    assert.deepEqual(upcomingShowDates(dates, "2026-12-10").map((d) => d.fullDate), ["2026-12-10", "2026-12-11", "2026-12-12"]);
-});
-
-test("keeps every date when none has passed", () => {
-    assert.equal(upcomingShowDates(dates, "2026-12-01").length, 4);
-});
-
-test("keeps the last date when all have passed", () => {
-    assert.deepEqual(upcomingShowDates(dates, "2026-12-20").map((d) => d.fullDate), ["2026-12-12"]);
-});
-
-test("handles missing input", () => {
-    assert.deepEqual(upcomingShowDates(null), []);
-    assert.deepEqual(upcomingShowDates([]), []);
 });
 
 test("formatShowDate builds the date chip from a local calendar date", () => {
@@ -33,15 +14,19 @@ test("formatShowDate builds the date chip from a local calendar date", () => {
     assert.equal(formatShowDate("2026-12-13").weekday, "Chủ nhật");
 });
 
-test("home page dates: today first, then the later show dates in order", () => {
-    const configured = ["2026-12-15", "2026-12-12", "2026-12-14", "2026-12-13", "2026-12-14"].map((d, i) => formatShowDate(d, `id-${i}`));
-    const result = homeShowDates(configured, "2026-12-13");
-    assert.deepEqual(result.map((d) => d.fullDate), ["2026-12-13", "2026-12-14", "2026-12-15"]);
-    assert.equal(result[0].id, "id-3"); // today's configured chip is reused
+test("configured dates: ascending, without duplicates", () => {
+    const rows = ["2026-12-15", "2026-12-12", "2026-12-14", "2026-12-12"].map((showDate, i) => ({ id: `id-${i}`, showDate }));
+    const result = configuredShowDates(rows);
+    assert.deepEqual(result.map((d) => d.fullDate), ["2026-12-12", "2026-12-14", "2026-12-15"]);
+    assert.equal(result[0].id, "id-1");
 });
 
-test("home page dates: today is shown even when it is not configured", () => {
-    assert.deepEqual(homeShowDates([formatShowDate("2026-12-20")], "2026-12-13").map((d) => d.fullDate), ["2026-12-13", "2026-12-20"]);
-    assert.deepEqual(homeShowDates([formatShowDate("2026-12-01")], "2026-12-13").map((d) => d.fullDate), ["2026-12-13"]);
-    assert.deepEqual(homeShowDates(null, "2026-12-13").map((d) => d.fullDate), ["2026-12-13"]);
+test("configured dates: past dates are kept, the admin manages the list", () => {
+    assert.deepEqual(configuredShowDates([{ id: "a", showDate: "2020-01-02" }]).map((d) => d.display), ["02-01-2020"]);
+});
+
+test("configured dates: handles missing input", () => {
+    assert.deepEqual(configuredShowDates(null), []);
+    assert.deepEqual(configuredShowDates([]), []);
+    assert.deepEqual(configuredShowDates([null, {}]), []);
 });

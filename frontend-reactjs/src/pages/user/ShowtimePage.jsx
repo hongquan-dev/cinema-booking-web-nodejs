@@ -4,36 +4,31 @@ import ShowtimePreviewCard from '../../components/user/card/ShowtimePreviewCard'
 import Footer from '../../components/user/navigation/Footer';
 import showtimeApi from '../../services/showtimeApi';
 import cinemaApi from '../../services/cinemaApi';
-import { upcomingShowDates } from '../../utils/showDates';
+import movieShowDateApi from '../../services/movieShowDateApi';
+import { configuredShowDates } from '../../utils/showDates';
 
 const ShowtimePage = () => {
-    // Get dates from localStorage or fallback to static ones
-    const getInitialDates = () => {
-        let savedDates = localStorage.getItem('movieShowDates');
-        if (savedDates) {
-            // the list was saved on an earlier visit: drop the dates that have passed since
-            savedDates = upcomingShowDates(JSON.parse(savedDates));
-        } else {
-            savedDates = [
-                { id: 1, month: "Th. 01", day: "01", weekday: "Thứ hai", fullDate: "2026-01-01", display: "01-01-2026", active: false },
-                { id: 2, month: "Th. 01", day: "02", weekday: "Thứ ba", fullDate: "2026-01-02", display: "02-01-2026", active: false },
-                { id: 3, month: "Th. 01", day: "03", weekday: "Thứ tư", fullDate: "2026-01-03", display: "03-01-2026", active: false },
-                { id: 4, month: "Th. 01", day: "04", weekday: "Thứ năm", fullDate: "2026-01-04", display: "04-01-2026", active: false },
-            ];
-        }
+    const [dates, setDates] = useState([]);
+    const [datesLoaded, setDatesLoaded] = useState(false);
+    const [selectedDate, setSelectedDate] = useState('');
 
-        if (savedDates && savedDates.length > 0) {
-            return savedDates.map((date, index) => ({
-                ...date,
-                active: index === 0
-            }));
-        }
-        return savedDates;
-    };
+    // Every show date configured by the admin, the first one selected
+    useEffect(() => {
+        const fetchShowDates = async () => {
+            try {
+                const res = await movieShowDateApi.getAll();
+                const showDates = configuredShowDates(res.data);
+                setDates(showDates.map((date, index) => ({ ...date, active: index === 0 })));
+                setSelectedDate(showDates[0]?.fullDate || '');
+            } catch (error) {
+                console.error("Error fetching show dates:", error);
+            } finally {
+                setDatesLoaded(true);
+            }
+        };
 
-    const initialDates = getInitialDates();
-    const [dates, setDates] = useState(initialDates);
-    const [selectedDate, setSelectedDate] = useState(initialDates[0]?.fullDate || '');
+        fetchShowDates();
+    }, []);
 
     const [moviesWithShowtimes, setMoviesWithShowtimes] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -131,9 +126,11 @@ const ShowtimePage = () => {
                     ))}
                 </div>
 
-                {moviesWithShowtimes.length === 0 && (
+                {datesLoaded && moviesWithShowtimes.length === 0 && (
                     <div className="py-5 md:py-10 text-center">
-                        <p className="text-gray-500 italic text-md md:text-lg">Chưa có suất chiếu cho ngày {selectedDate.split("-").reverse().join("/")}</p>
+                        <p className="text-gray-500 italic text-md md:text-lg">
+                            {selectedDate ? `Chưa có suất chiếu cho ngày ${selectedDate.split("-").reverse().join("/")}` : 'Chưa có ngày chiếu nào'}
+                        </p>
                     </div>
                 )}
             </main>
