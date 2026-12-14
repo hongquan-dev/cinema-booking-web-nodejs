@@ -20,7 +20,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   CHECKIN_ORDER_NOT_FOUND: "Không tìm thấy đơn hàng",
   CHECKIN_NOT_BOOKED: "Chỉ đơn hàng đã thanh toán mới được check-in",
   CHECKIN_ALREADY_DONE: "Đơn hàng này đã được check-in",
-  CHECKIN_TOO_EARLY: "Chưa tới giờ check-in (mở trước giờ chiếu 30 phút)",
+  CHECKIN_TOO_EARLY: "Chưa tới giờ check-in",
   CHECKIN_TOO_LATE: "Suất chiếu đã kết thúc, không thể check-in",
   CHECKIN_INVALID_CODE: "Mã check-in không hợp lệ hoặc đã hết hạn. Hãy nhờ nhân viên tạo mã mới",
   CHECKIN_WRONG_USER: "Đơn hàng này không thuộc tài khoản của bạn. Hãy đăng nhập đúng tài khoản đã đặt vé",

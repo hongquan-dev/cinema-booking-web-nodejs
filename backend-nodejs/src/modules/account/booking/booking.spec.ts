@@ -89,6 +89,19 @@ describe('BookingService.cancelBooking (OWASP A01-6, A06-7)', () => {
     }
   });
 
+  it('refuses a BOOKED order that is already checked in, even for an admin', async () => {
+    for (const me of [ALICE, ADMIN]) {
+      const { svc, saved, ds } = makeService(makeTickets(ALICE, 'BOOKED'));
+      (ds.manager.query as jest.Mock).mockImplementation(async (sql: string) =>
+        sql.includes('order_checkins')
+          ? [{ order_code: 'ORDER1', checked_in_at: '2026-12-14T10:00:00', method: 'QR', printed_at: null, print_count: 0 }]
+          : [{ id: 't0' }, { id: 't1' }],
+      );
+      await expect(svc.cancelBooking('ORDER1', me)).rejects.toThrow(/Checked-in orders cannot be cancelled/);
+      expect(saved).toHaveLength(0);
+    }
+  });
+
   it('allows cancelling an unpaid PENDING order at any time, but not EXPIRED/CANCELLED ones', async () => {
     const pending = makeService(makeTickets(ALICE, 'PENDING', inMinutes(10)));
     await pending.svc.cancelBooking('ORDER1', ALICE);

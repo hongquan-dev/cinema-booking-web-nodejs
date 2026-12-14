@@ -92,6 +92,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       ADMIN_MFA_REQUIRED: ${ADMIN_MFA_REQUIRED:-false}
+      CHECKIN_OPENS_MINUTES: ${CHECKIN_OPENS_MINUTES:-} # empty = check-in any time before the showtime
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_NAME: cinema_booking_db

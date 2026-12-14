@@ -2,8 +2,7 @@ import type { DataSource } from 'typeorm';
 import { fromNaiveEpoch, nowLocalDateTime, plusMinutes, toNaiveEpoch } from '../../../common/local-date-time';
 import type { Ticket } from '../../../entities/ticket.entity';
 import type { User } from '../../../entities/user.entity';
-import { CANCEL_CUTOFF_MINUTES } from '../booking/booking.service';
-import { CHECKIN_OPENS_MINUTES, CheckinError, CheckinService, checkinRefusal, hashToken, returnedRows } from './checkin.service';
+import { CheckinError, CheckinService, checkinRefusal, hashToken, returnedRows } from './checkin.service';
 
 const ALICE = { id: 'u1', username: 'alice', role: 'ROLE_USER', fullName: 'Alice' } as unknown as User;
 const BOB = { id: 'u2', username: 'bob', role: 'ROLE_USER', fullName: 'Bob' } as unknown as User;
@@ -115,11 +114,22 @@ function waitingSession(overrides: Partial<FakeSession> = {}): FakeSession {
   };
 }
 
+afterEach(() => {
+  delete process.env.CHECKIN_OPENS_MINUTES;
+});
+
 describe('check-in window', () => {
-  it('opens CHECKIN_OPENS_MINUTES before the showtime and closes when it ends', () => {
+  it('is open any time before the showtime by default, until it ends', () => {
     const now = nowLocalDateTime();
-    expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, CHECKIN_OPENS_MINUTES + 1)), now)?.code).toBe('CHECKIN_TOO_EARLY');
-    expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, CHECKIN_OPENS_MINUTES - 1)), now)).toBeNull();
+    expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, 4 * 24 * 60)), now)).toBeNull();
+    expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, -121)), now)?.code).toBe('CHECKIN_TOO_LATE');
+  });
+
+  it('opens CHECKIN_OPENS_MINUTES before the showtime when it is set', () => {
+    process.env.CHECKIN_OPENS_MINUTES = '30';
+    const now = nowLocalDateTime();
+    expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, 31)), now)?.code).toBe('CHECKIN_TOO_EARLY');
+    expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, 29)), now)).toBeNull();
     expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, -60)), now)).toBeNull(); // showtime running
     expect(checkinRefusal(makeTickets(ALICE, 'BOOKED', plusMinutes(now, -121)), now)?.code).toBe('CHECKIN_TOO_LATE');
   });
@@ -129,10 +139,6 @@ describe('check-in window', () => {
       expect(checkinRefusal(makeTickets(ALICE, status), nowLocalDateTime())?.code).toBe('CHECKIN_NOT_BOOKED');
     }
     expect(checkinRefusal([], nowLocalDateTime())?.code).toBe('CHECKIN_ORDER_NOT_FOUND');
-  });
-
-  it('never overlaps the cancellation window (a checked-in order cannot be cancelled / refunded)', () => {
-    expect(CANCEL_CUTOFF_MINUTES).toBeGreaterThanOrEqual(CHECKIN_OPENS_MINUTES);
   });
 });
 
@@ -207,6 +213,7 @@ describe('CheckinService.createSession / manualCheckin', () => {
     await expect(makeService(makeTickets(ALICE, 'PENDING')).svc.createSession('ORDER1', ADMIN)).rejects.toMatchObject({
       code: 'CHECKIN_NOT_BOOKED',
     });
+    process.env.CHECKIN_OPENS_MINUTES = '30';
     await expect(makeService(makeTickets(ALICE, 'BOOKED', inMinutes(120))).svc.createSession('ORDER1', ADMIN)).rejects.toMatchObject({
       code: 'CHECKIN_TOO_EARLY',
     });

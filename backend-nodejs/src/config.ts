@@ -31,6 +31,11 @@ export const appConfig = {
   get mfaEncryptionKey() { return env('MFA_ENCRYPTION_KEY', ''); },
   /** OWASP A07-9: when true, an admin without MFA gets 403 MFA_SETUP_REQUIRED on /api/admin/** (default false) */
   get adminMfaRequired() { return env('ADMIN_MFA_REQUIRED', 'false').trim().toLowerCase() === 'true'; },
+  /** Counter check-in opens this many minutes before the showtime; null (unset) = any time before it */
+  get checkinOpensMinutes(): number | null {
+    const v = env('CHECKIN_OPENS_MINUTES', '').trim();
+    return /^\d+$/.test(v) ? Number(v) : null;
+  },
   /** spring.servlet.multipart.max-file-size */
   get maxFileSizeBytes() { return Number(env('MAX_FILE_SIZE_MB', '5')) * 1024 * 1024; },
   /** OWASP A02-4: comma-separated exact frontend origins (unset = http://localhost:5173, see http-security.ts) */

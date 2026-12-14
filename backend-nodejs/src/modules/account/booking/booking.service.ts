@@ -306,7 +306,8 @@ export class BookingService {
   /**
    * @Transactional(rollbackFor = Exception.class)
    * OWASP A01-6/A06-7 (deviates from Java): only the owner or an admin may cancel (others get "not found");
-   * only PENDING/BOOKED orders; a BOOKED order only until CANCEL_CUTOFF_MINUTES before the showtime.
+   * only PENDING/BOOKED orders; a BOOKED order only until CANCEL_CUTOFF_MINUTES before the showtime
+   * and only while it is not checked in (its tickets may already be printed).
    * A PENDING (unpaid) order may be cancelled any time, which releases its seats.
    */
   async cancelBooking(orderCode: string, me: User): Promise<void> {
@@ -330,6 +331,11 @@ export class BookingService {
         const startTime = firstTicket.showtime?.startTime;
         if (startTime == null || !isBefore(nowLocalDateTime(), plusMinutes(startTime, -CANCEL_CUTOFF_MINUTES))) {
           throw new Error(`Orders can only be cancelled at least ${CANCEL_CUTOFF_MINUTES} minutes before the showtime.`);
+        }
+        // check-in takes the same ticket locks (LOCK_ORDER_TICKETS_SQL), so it is either committed and seen here or
+        // waits for this cancellation and then refuses the order
+        if ((await loadCheckins(m, [orderCode])).has(orderCode)) {
+          throw new Error('Checked-in orders cannot be cancelled.');
         }
       }
 

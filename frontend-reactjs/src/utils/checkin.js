@@ -54,7 +54,7 @@ export function checkinErrorMessage(error, fallback = "Không thể check-in, vu
     const code = getErrorCode(error);
     if (code === "CHECKIN_TOO_EARLY") {
         const opensAt = formatHm(error?.response?.data?.opensAt);
-        if (opensAt) return `Chưa tới giờ check-in. Check-in mở lúc ${opensAt} (trước giờ chiếu 30 phút)`;
+        if (opensAt) return `Chưa tới giờ check-in. Check-in mở lúc ${opensAt}`;
     }
     if (error?.response?.status === 503) return "Tính năng check-in chưa sẵn sàng trên máy chủ";
     return getErrorMessage(error, fallback);

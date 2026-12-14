@@ -4,11 +4,12 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'crypto';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { formatLocalDateTime, isAfter, isBefore, nowLocalDateTime, plusMinutes } from '../../../common/local-date-time';
 import { securityLog } from '../../../common/security-log';
+import { appConfig } from '../../../config';
 import type { CheckinSessionStatus } from '../../../entities/checkin-session.entity';
 import type { CheckinMethod } from '../../../entities/order-checkin.entity';
 import { Ticket } from '../../../entities/ticket.entity';
 import type { User } from '../../../entities/user.entity';
-import { CANCEL_CUTOFF_MINUTES, LOCK_ORDER_TICKETS_SQL } from '../booking/booking.service';
+import { LOCK_ORDER_TICKETS_SQL } from '../booking/booking.service';
 import { isUndefinedTable } from '../payment/payment-ledger';
 import { loadCheckins, logCheckinUnavailable } from './checkin-store';
 
@@ -23,21 +24,15 @@ import { loadCheckins, logCheckinUnavailable } from './checkin-store';
  * 3. The admin screen polls getSession until SUCCESS, then prints the tickets (recordPrint).
  * MANUAL check-in (admin, after checking an ID) covers a customer who cannot log in.
  *
- * Check-in is open from CHECKIN_OPENS_MINUTES before the showtime until it ends, for BOOKED orders only, once.
+ * Check-in is open until the showtime ends, for BOOKED orders only, once. By default it is open as soon as the order
+ * is paid; the env variable CHECKIN_OPENS_MINUTES limits it to the last N minutes before the showtime.
+ * A checked-in order can no longer be cancelled / refunded (BookingService.cancelBooking).
  * Lock order: checkin_sessions rows, then the order's tickets (LOCK_ORDER_TICKETS_SQL) - the same in every method.
  */
 
-/** Check-in opens this many minutes before the showtime starts (and closes when it ends). */
-export const CHECKIN_OPENS_MINUTES = 30;
 /** Life of one QR code / 6-digit code. */
 export const CHECKIN_SESSION_TTL_SECONDS = 120;
 const SHORT_CODE_MAX_ATTEMPTS = 5;
-
-// A paid order can no longer be cancelled once check-in is open, so a checked-in order is never cancelled/refunded.
-// (Checked at load time; the spec also asserts it.)
-if (CANCEL_CUTOFF_MINUTES < CHECKIN_OPENS_MINUTES) {
-  throw new Error('CANCEL_CUTOFF_MINUTES must be >= CHECKIN_OPENS_MINUTES');
-}
 
 export type CheckinErrorCode =
   | 'CHECKIN_ORDER_NOT_FOUND'
@@ -138,11 +133,12 @@ export function checkinRefusal(tickets: Ticket[], now: string): CheckinError | n
   }
   const showtime = tickets[0].showtime;
   if (showtime == null) return new CheckinError('CHECKIN_ORDER_NOT_FOUND', 'Order not found');
-  const opensAt = plusMinutes(showtime.startTime, -CHECKIN_OPENS_MINUTES);
-  if (isBefore(now, opensAt)) {
-    return new CheckinError('CHECKIN_TOO_EARLY', `Check-in opens ${CHECKIN_OPENS_MINUTES} minutes before the showtime`, {
-      opensAt,
-    });
+  const opensMinutes = appConfig.checkinOpensMinutes;
+  if (opensMinutes !== null) {
+    const opensAt = plusMinutes(showtime.startTime, -opensMinutes);
+    if (isBefore(now, opensAt)) {
+      return new CheckinError('CHECKIN_TOO_EARLY', `Check-in opens ${opensMinutes} minutes before the showtime`, { opensAt });
+    }
   }
   if (isAfter(now, showtime.endTime)) return new CheckinError('CHECKIN_TOO_LATE', 'The showtime has ended');
   return null;
