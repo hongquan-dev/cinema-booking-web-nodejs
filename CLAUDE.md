@@ -29,6 +29,14 @@
   `backend-nodejs/migrations/NNN-*.sql` (idempotent) — DB đang chạy phải áp tay bằng psql.
 - Thêm/đổi biến môi trường của backend: cập nhật cả `docker-compose.yml`, `.env.example` gốc và `backend-nodejs/.env.example`.
 
+## Chat chăm sóc khách hàng (khách <-> admin, tách biệt với chatbot AI)
+- Backend: `backend-nodejs/src/modules/support/` (bảng `support_conversations`, `support_messages`, migration 009, 010).
+  Gửi tin bằng POST; tin mới được đẩy qua SSE (`support-events.ts`, bus trong bộ nhớ nên chỉ chạy đúng với 1 instance backend).
+- Frontend: `SupportChat.jsx` (ô chat của khách), trang `/admin/support`, dùng chung `components/common/SupportThread.jsx`.
+  Ảnh trong chat nằm ở bucket riêng tư `MINIO_PRIVATE_BUCKET` (`storage.service.ts`: `uploadPrivate`/`readPrivate`),
+  chỉ xem được qua `GET /api/(admin/)support/images/:messageId`; không đưa URL công khai hay proxy bucket này.
+  SSE đọc bằng `fetch` (`src/api/eventStream.js`) vì `EventSource` không gửi được header `Authorization`.
+
 ## Chatbot AI: `chatbot-python/`
 - Mã chép từ https://github.com/hongquan-dev/movie-recommend-system (thư mục `backend-python`, commit `edc4708`),
   giờ được sửa trực tiếp trong repo này. FastAPI, Gemini (`GEMINI_API_KEY`, đang để trống -> chat chưa hoạt động).

@@ -5,8 +5,8 @@
 -- no CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS. audit_logs is append-only for it (INSERT, plus SELECT on the
 -- `id` column because TypeORM's insert() uses INSERT ... RETURNING "id").
 --
--- Run it as the role that OWNS the tables (the one that runs Spring's schema and migrations/001..006), AFTER
--- migrations 001..006, and again after every migration that adds a table (then add the table below):
+-- Run it as the role that OWNS the tables (the one that runs Spring's schema and migrations/001..009), AFTER
+-- migrations 001..009, and again after every migration that adds a table (then add the table below):
 --
 --   psql "$OWNER_DATABASE_URL" -v ON_ERROR_STOP=1 -v app_password="$APP_DB_PASSWORD" \
 --        -f backend-nodejs/scripts/db/create-app-role.sql
@@ -57,7 +57,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   payment_transactions,
   refund_requests,
   order_checkins,
-  checkin_sessions
+  checkin_sessions,
+  support_conversations,
+  support_messages
 TO cinema_app;
 
 -- audit_logs: append-only (INSERT); SELECT only on "id" for INSERT ... RETURNING. The API never reads the trail.

@@ -9,10 +9,13 @@ import { CheckedException, messageOf } from './errors';
  *
  * No SDK on purpose: the official `minio` package pulls dependencies with high-severity advisories
  * (decode-uri-component, stream-json) that would fail `npm audit --audit-level=high` in CI. The few S3
- * calls needed (PUT/DELETE object, HEAD/PUT bucket, PUT bucket policy) are signed here with AWS SigV4.
+ * calls needed (GET/PUT/DELETE object, HEAD/PUT bucket, PUT/DELETE bucket policy) are signed here with AWS SigV4.
  *
  * Objects are stored as `<folder>/<uuid>.<ext>` and served publicly (anonymous read-only bucket policy)
  * at `${MINIO_PUBLIC_URL}/<folder>/<uuid>.<ext>`. That URL is what goes into the database.
+ *
+ * The *Private methods use a second bucket without anonymous access (MINIO_PRIVATE_BUCKET): only the key is stored
+ * in the database and the backend serves the bytes itself, after its own access check.
  */
 
 /** Failure talking to the storage server (network, timeout, S3 error response). Checked like Java's IOException. */
@@ -27,7 +30,8 @@ export interface StoredObject {
 
 const EXT: Record<ImageType, string> = { jpeg: 'jpg', png: 'png', webp: 'webp', gif: 'gif' };
 const MIME: Record<ImageType, string> = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
-/** Only keys this service generates are ever deleted (no path tricks, no deleting foreign objects). */
+const MIME_OF_EXT = Object.fromEntries((Object.keys(EXT) as ImageType[]).map((t) => [EXT[t], MIME[t]]));
+/** Only keys this service generates are ever read or deleted (no path tricks, no deleting foreign objects). */
 const KEY_PATTERN = /^[A-Za-z0-9_-]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|gif)$/;
 const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
 
@@ -40,20 +44,46 @@ const rfc3986 = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => 
 export class StorageService implements OnApplicationBootstrap {
   private readonly logger = new Logger('StorageService');
   private bucketReady: Promise<void> | null = null;
+  private privateBucketReady: Promise<void> | null = null;
 
   /** Uploads an image under `folder/`. Throws Error for non-image content, StorageException for storage failures. */
   async upload(bytes: Buffer, folder: string): Promise<StoredObject> {
-    const type = detectImageType(bytes);
-    if (type == null) throw new Error('Invalid image file');
-    if (!/^[A-Za-z0-9_-]+$/.test(folder)) throw new Error('Invalid storage folder: ' + folder);
-
+    const { key, contentType } = StorageService.newObject(bytes, folder);
     await this.ensureBucket();
-    const key = `${folder}/${randomUUID()}.${EXT[type]}`;
     await this.request('PUT', `/${appConfig.storage.bucket}/${key}`, '', bytes, {
-      'content-type': MIME[type],
+      'content-type': contentType,
       'cache-control': 'public, max-age=31536000, immutable', // keys are never reused
     });
     return { url: this.publicUrl(key), key };
+  }
+
+  /** Like upload(), into the private bucket. Returns the key, the only way to read the image again. */
+  async uploadPrivate(bytes: Buffer, folder: string): Promise<string> {
+    const { key, contentType } = StorageService.newObject(bytes, folder);
+    await this.ensurePrivateBucket();
+    await this.request('PUT', `/${appConfig.storage.privateBucket}/${key}`, '', bytes, { 'content-type': contentType });
+    return key;
+  }
+
+  /** An image of the private bucket, or null when the object no longer exists. The caller checks who may see it. */
+  async readPrivate(key: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+    if (!KEY_PATTERN.test(key)) throw new Error('Invalid storage key');
+    const res = await this.request('GET', `/${appConfig.storage.privateBucket}/${key}`, '', undefined, {}, [404]);
+    if (res.status === 404) return null;
+    const contentType = MIME_OF_EXT[key.slice(key.lastIndexOf('.') + 1)]; // from the detected type, see newObject
+    return { bytes: Buffer.from(await res.arrayBuffer()), contentType };
+  }
+
+  async removePrivate(key: string): Promise<void> {
+    if (!KEY_PATTERN.test(key)) throw new Error('Invalid storage key');
+    await this.request('DELETE', `/${appConfig.storage.privateBucket}/${key}`);
+  }
+
+  private static newObject(bytes: Buffer, folder: string) {
+    const type = detectImageType(bytes);
+    if (type == null) throw new Error('Invalid image file');
+    if (!/^[A-Za-z0-9_-]+$/.test(folder)) throw new Error('Invalid storage folder: ' + folder);
+    return { key: `${folder}/${randomUUID()}.${EXT[type]}`, contentType: MIME[type] };
   }
 
   /** Deletes an object (S3 DELETE is idempotent: a missing key is not an error). */
@@ -94,13 +124,34 @@ export class StorageService implements OnApplicationBootstrap {
     return this.bucketReady;
   }
 
+  private ensurePrivateBucket(): Promise<void> {
+    if (!this.privateBucketReady) {
+      this.privateBucketReady = this.preparePrivateBucket().catch((e) => {
+        this.privateBucketReady = null; // retry on the next upload
+        throw e;
+      });
+    }
+    return this.privateBucketReady;
+  }
+
+  private async preparePrivateBucket(): Promise<void> {
+    const bucket = appConfig.storage.privateBucket;
+    if (bucket === appConfig.storage.bucket) throw new Error('MINIO_PRIVATE_BUCKET must not be the public bucket');
+    await this.createBucketIfMissing(bucket);
+    // OWASP A01: a bucket without policy refuses anonymous users; one set by hand is removed
+    await this.request('DELETE', `/${bucket}`, 'policy=', undefined, {}, [404]);
+  }
+
+  private async createBucketIfMissing(bucket: string): Promise<void> {
+    const head = await this.request('HEAD', `/${bucket}`, '', undefined, {}, [404]);
+    if (head.status !== 404) return;
+    await this.request('PUT', `/${bucket}`);
+    this.logger.log(`Created bucket "${bucket}"`);
+  }
+
   private async prepareBucket(): Promise<void> {
     const bucket = appConfig.storage.bucket;
-    const head = await this.request('HEAD', `/${bucket}`, '', undefined, {}, [404]);
-    if (head.status === 404) {
-      await this.request('PUT', `/${bucket}`);
-      this.logger.log(`Created bucket "${bucket}"`);
-    }
+    await this.createBucketIfMissing(bucket);
     // OWASP A01: anonymous users may read an object by its exact key, never list the bucket. Applied to an
     // existing bucket too, so a broader policy set by hand (e.g. `mc anonymous set download`, which adds
     // s3:ListBucket and exposes every key under /media/) is replaced.

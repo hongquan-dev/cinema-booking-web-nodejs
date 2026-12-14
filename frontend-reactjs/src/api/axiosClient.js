@@ -4,7 +4,7 @@ import { resetClientAuth } from "../auth/sessionStore.js";
 import { markSessionHint } from "../auth/authLogic.js";
 import { isMfaSetupRequired, mfaSetupRedirectTarget } from "../auth/mfaLogic.js";
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+export const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 // OWASP A04-1: the refresh token is an HttpOnly cookie (Path=/api/auth) set by the backend, never readable here.
 // withCredentials lets the browser store it from /api/auth/login and send it to /api/auth/refresh and /logout.

@@ -182,7 +182,7 @@ const ChatBot = () => {
                 {isOpen && (
                     <div className={`
                         ${isExpanded
-                            ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95vw] h-[95dvh] max-w-[1300px] z-[10000]'
+                            ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95vw] h-[95dvh] max-w-[900px] z-[10000]'
                             : `fixed inset-x-3 top-[max(1rem,calc(100dvh-640px))] ${isBookingRoute ? 'bottom-40' : 'bottom-20'} sm:inset-x-auto sm:top-auto sm:absolute sm:bottom-18 sm:right-0 md:bottom-0 md:right-20 sm:w-[380px] md:w-[450px] sm:h-[550px] md:h-[600px]`
                         } 
                         bg-[#111827]/90 backdrop-blur-xl border border-white/10 rounded-[15px] shadow-2xl flex flex-col overflow-hidden chat-window-animation origin-bottom-right transition-all duration-300

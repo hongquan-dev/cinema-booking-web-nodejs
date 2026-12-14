@@ -38,9 +38,11 @@ import OrderInformation from './pages/admin/order/OrderInformation';
 import UserList from './pages/admin/user/UserList';
 import AddUser from './pages/admin/user/AddUser';
 import UserInformation from './pages/admin/user/UserInformation';
+import SupportPage from './pages/admin/support/SupportPage';
 import UserTicketsPage from './pages/user/account/UserTicketsPage';
 import CheckinPage from './pages/user/checkin/CheckinPage';
 import ChatBot from './components/user/common/ChatBot';
+import SupportChat from './components/user/common/SupportChat';
 import PaymentResult from './pages/user/payment/PaymentResult';
 import QrPaymentPage from './pages/user/payment/QrPaymentPage';
 import DashboardOverview from './pages/admin/dashboard/DashboardOverview';
@@ -55,6 +57,7 @@ function App() {
     return (
         <Router>
             <SessionBootstrap />
+            <SupportChat />
             <ChatBot />
             <Routes>
                 {/* Auth Routes */}
@@ -98,6 +101,9 @@ function App() {
                     {/* Order Routes */}
                     <Route path="/admin/orders/list" element={<OrderList />} />
                     <Route path="/admin/orders/info/:id" element={<OrderInformation />} />
+
+                    {/* Customer care chat */}
+                    <Route path="/admin/support/:id?" element={<SupportPage />} />
 
                     {/* User Routes */}
                     <Route path="/admin/profile" element={<AdminProfilePage />} />

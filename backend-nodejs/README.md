@@ -38,7 +38,7 @@ rồi khởi động lại `pnpm dev`.
 | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USERNAME` `DB_PASSWORD` | `spring.datasource.*` |
 | `DB_LOGGING` | `spring.jpa.show-sql` |
 | `MAX_FILE_SIZE_MB` | `spring.servlet.multipart.max-file-size` |
-| `MINIO_ENDPOINT` `MINIO_REGION` `MINIO_ACCESS_KEY` `MINIO_SECRET_KEY` `MINIO_BUCKET` `MINIO_PUBLIC_URL` | (không có — thay `cloudinary.*`; lưu ảnh trên MinIO, xem dưới) |
+| `MINIO_ENDPOINT` `MINIO_REGION` `MINIO_ACCESS_KEY` `MINIO_SECRET_KEY` `MINIO_BUCKET` `MINIO_PRIVATE_BUCKET` `MINIO_PUBLIC_URL` | (không có — thay `cloudinary.*`; lưu ảnh trên MinIO, xem dưới) |
 | `VNPAY_URL` `VNPAY_TMN_CODE` `VNPAY_HASH_SECRET` `VNPAY_RETURN_URL` | `vnpay.*` |
 | `SEPAY_*` (chuyển khoản QR, xem `docs/sepay.md`) | không có |
 | `MAIL_HOST` `MAIL_PORT` `MAIL_USERNAME` `MAIL_PASSWORD` | `spring.mail.*` |

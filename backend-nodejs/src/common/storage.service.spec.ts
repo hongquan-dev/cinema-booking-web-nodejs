@@ -10,6 +10,7 @@ const ENV = {
   MINIO_ACCESS_KEY: 'test-access',
   MINIO_SECRET_KEY: 'test-secret-key',
   MINIO_BUCKET: 'cinema-images',
+  MINIO_PRIVATE_BUCKET: 'cinema-private',
   MINIO_PUBLIC_URL: 'https://cinema.example/media/',
 };
 
@@ -61,6 +62,36 @@ describe('StorageService (unit)', () => {
     expect(calls).toContain('PUT /cinema-images?policy=');
     const policyCall = fetchMock.mock.calls.find(([url]) => url.search === '?policy=');
     expect(JSON.parse(policyCall[1].body.toString()).Statement[0]).toMatchObject({ Action: ['s3:GetObject'], Resource: ['arn:aws:s3:::cinema-images/*'] });
+  });
+
+  it('private images go to a bucket without any policy and are read back with a signed request', async () => {
+    fetchMock.mockImplementation(async (url: URL, init: RequestInit) => {
+      if (init.method === 'HEAD') return new Response(null, { status: 404 });
+      return new Response(init.method === 'GET' ? PNG : null, { status: 200 });
+    });
+    const s = new StorageService();
+    const key = await s.uploadPrivate(PNG, 'supportImages');
+    expect(key).toMatch(/^supportImages\/[0-9a-f-]{36}\.png$/);
+    expect(await s.readPrivate(key)).toEqual({ bytes: PNG, contentType: 'image/png' });
+    const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url.pathname}${url.search}`);
+    expect(calls).toEqual([
+      'HEAD /cinema-private',
+      'PUT /cinema-private',
+      'DELETE /cinema-private?policy=',
+      `PUT /cinema-private/${key}`,
+      `GET /cinema-private/${key}`,
+    ]);
+    expect(fetchMock.mock.calls.at(-1)[1].headers.authorization).toContain('AWS4-HMAC-SHA256');
+
+    fetchMock.mockImplementation(async () => new Response(null, { status: 404 }));
+    expect(await s.readPrivate(key)).toBeNull();
+    await expect(s.readPrivate('../cinema-images/x.png')).rejects.toThrow('Invalid storage key');
+  });
+
+  it('refuses to use the public bucket for private images', async () => {
+    process.env.MINIO_PRIVATE_BUCKET = 'cinema-images';
+    await expect(new StorageService().uploadPrivate(PNG, 'supportImages')).rejects.toThrow('MINIO_PRIVATE_BUCKET');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('re-applies the object-read-only policy to an existing bucket at startup (no anonymous listing)', async () => {

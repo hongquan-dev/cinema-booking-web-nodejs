@@ -14,6 +14,7 @@ import { AccountModule } from './modules/account/account.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { ClientErrorsModule } from './modules/client-errors/client-errors.module';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
+import { SupportModule } from './modules/support/support.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { SchedulingModule } from './modules/scheduling/scheduling.module';
     CatalogModule, // cinemas, rooms/seats, movies, posts, movie-show-dates
     SchedulingModule, // showtimes, ticket prices, dashboard, ticket cleanup job
     AccountModule, // auth, users, bookings, payment (VNPay), chatbot
+    SupportModule, // customer care chat between customers and admins
     ClientErrorsModule, // OWASP A09-8: POST /api/client-errors
   ],
   providers: [

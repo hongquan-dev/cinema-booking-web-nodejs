@@ -82,6 +82,8 @@ export const appConfig = {
     get accessKey() { return env('MINIO_ACCESS_KEY'); },
     get secretKey() { return env('MINIO_SECRET_KEY'); },
     get bucket() { return env('MINIO_BUCKET', 'cinema-images'); },
+    /** Pictures of the customer care chat: no anonymous access, only read through the backend */
+    get privateBucket() { return env('MINIO_PRIVATE_BUCKET', 'cinema-private'); },
     /** Base URL browsers load images from (saved in the DB): `${MINIO_PUBLIC_URL}/<folder>/<file>` */
     get publicUrl() { return env('MINIO_PUBLIC_URL', 'http://localhost:9010/cinema-images'); },
   },

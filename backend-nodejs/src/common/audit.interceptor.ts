@@ -7,6 +7,8 @@ import { messageOf } from './errors';
 import { securityLog } from './security-log';
 
 const ADMIN_PREFIX = '/api/admin/';
+/** Customer care chat: opening a conversation marks it as read, which is not an admin decision worth a record. */
+const SUPPORT_READ_PATH = /^\/api\/admin\/support\/conversations\/[^/]+\/read$/;
 const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
@@ -26,7 +28,7 @@ export class AuditInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler) {
     if (context.getType() !== 'http') return next.handle();
     const req = context.switchToHttp().getRequest<Request>();
-    const audited = !READ_METHODS.has(req.method) && req.path.startsWith(ADMIN_PREFIX);
+    const audited = !READ_METHODS.has(req.method) && req.path.startsWith(ADMIN_PREFIX) && !SUPPORT_READ_PATH.test(req.path);
 
     return next.handle().pipe(
       tap({
@@ -47,12 +49,14 @@ export class AuditInterceptor implements NestInterceptor {
   private audit(req: Request, outcome: 'success' | 'failure' | 'error', extra: Record<string, unknown>) {
     const params = (req.params ?? {}) as Record<string, string>;
     const body = req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body) ? req.body : undefined;
+    const resource = req.path.slice(ADMIN_PREFIX.length).split('/')[0];
     const record = securityLog('ADMIN_ACTION', {
       outcome,
       action: `${req.method} ${(req.route as { path?: string } | undefined)?.path ?? req.path}`,
-      resource: req.path.slice(ADMIN_PREFIX.length).split('/')[0],
+      resource,
       targetId: params.id ?? Object.values(params)[0] ?? null,
-      changes: body,
+      // private conversation with a customer: who answered which one is recorded, not what was written
+      changes: resource === 'support' ? undefined : body,
       ...extra,
     });
     try {

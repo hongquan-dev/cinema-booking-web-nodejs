@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import {
     ChevronDown, ChevronUp, LayoutDashboard,
-    Film, Clock, ShoppingCart, Ticket, FileText, Users, Tags, Globe, Beer, Landmark
+    Film, Clock, ShoppingCart, Ticket, FileText, Users, Tags, Globe, Beer, Landmark, Headset
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import useSupportData from '../../../hooks/useSupportData';
+import { adminSupport } from '../../../services/supportApi';
+import { badgeText } from '../../../utils/supportMessages';
 
 // Reusable sub-component for sidebar links with dropdowns
-const SidebarItem = ({ icon: Icon, title, children, path, isActive = false, onClick }) => {
+const SidebarItem = ({ icon: Icon, title, children, path, isActive = false, onClick, badge }) => {
     const [isOpen, setIsOpen] = useState(isActive);
 
     const handleItemClick = () => {
@@ -29,6 +32,9 @@ const SidebarItem = ({ icon: Icon, title, children, path, isActive = false, onCl
                     <span className="text-sm font-medium">{title}</span>
                 </div>
 
+                {badge && (
+                    <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[11px] font-bold flex items-center justify-center">{badge}</span>
+                )}
                 {children && (isOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />)}
             </button>
 
@@ -46,6 +52,7 @@ const Sidebar = () => {
     const location = useLocation();
 
     const checkActive = (path) => location.pathname === path;
+    const { data: support } = useSupportData(adminSupport.getUnread, adminSupport.stream);
     const isParentActive = (subPaths) => subPaths.some(path => location.pathname.startsWith(path));
 
     return (
@@ -218,6 +225,15 @@ const Sidebar = () => {
                         Thêm tài khoản
                     </button>
                 </SidebarItem>
+
+                <SidebarItem
+                    icon={Headset}
+                    title="Chăm sóc khách hàng"
+                    path="/admin/support"
+                    isActive={isParentActive(["/admin/support"])}
+                    onClick={navigate}
+                    badge={badgeText(support?.unreadConversations)}
+                />
 
                 <SidebarItem icon={Tags} title="Quản lí thể loại" path="/admin/genres" isActive={checkActive("/admin/genres")} />
                 <SidebarItem icon={Globe} title="Quản lí quốc gia" path="/admin/countries" isActive={checkActive("/admin/countries")} />

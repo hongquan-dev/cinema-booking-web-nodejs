@@ -28,6 +28,16 @@ describe('AuditInterceptor (OWASP A09-3/A09-4)', () => {
   };
   const logged = () => lines.map((l) => JSON.parse(l));
 
+  it('records who answered a customer care conversation, never the text, and skips "mark as read"', async () => {
+    const path = '/api/admin/support/conversations/c1';
+    const route = { path: '/api/admin/support/conversations/:id/messages' };
+    const ok = () => of(ResponseEntity.status(201, {}));
+    await run({ method: 'POST', path: path + '/messages', route, params: { id: 'c1' }, body: { content: 'private' } } as any, ok);
+    await run({ method: 'PUT', path: path + '/read', params: { id: 'c1' }, body: { lastMessageId: 3 } } as any, ok);
+    expect(logged()).toEqual([expect.objectContaining({ event: 'ADMIN_ACTION', resource: 'support', targetId: 'c1' })]);
+    expect(lines.join()).not.toContain('private');
+  });
+
   it('audits a successful admin write: who, action, resource, target id, redacted changes, status', async () => {
     await run(
       {

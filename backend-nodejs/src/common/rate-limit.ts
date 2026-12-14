@@ -42,6 +42,9 @@ export const RATE_LIMIT_RULES: readonly RateLimitRule[] = [
   // OWASP A07-9: TOTP setup / enable / disable (wrong codes are also counted per user, see mfa.service.ts)
   { name: 'mfa', method: 'POST', path: /^\/api\/users\/me\/mfa\/(setup|enable|disable)\/?$/, limit: 10, windowMs: 15 * MINUTE },
   { name: 'chatbot-ask', method: 'POST', path: /^\/api\/chatbot\/ask\/?$/, limit: 20, windowMs: MINUTE },
+  // customer care chat: loose enough for a fast typist, stops a script from flooding the admins
+  { name: 'support-send', method: 'POST', path: /^\/api\/support\/messages\/?$/, limit: 40, windowMs: MINUTE },
+  { name: 'support-image', method: 'POST', path: /^\/api\/support\/images\/?$/, limit: 15, windowMs: MINUTE }, // stored on our disk
   // counter check-in: 6-digit codes are tried here (a wrong guess only finds someone else's order -> refused);
   // loose enough for many customers behind the cinema's Wi-Fi
   { name: 'checkin', method: 'POST', path: /^\/api\/checkin\/?$/, limit: 30, windowMs: MINUTE },

@@ -26,6 +26,13 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   CHECKIN_WRONG_USER: "Đơn hàng này không thuộc tài khoản của bạn. Hãy đăng nhập đúng tài khoản đã đặt vé",
   CHECKIN_SESSION_NOT_FOUND: "Phiên check-in không tồn tại",
   CHECKIN_NOT_CHECKED_IN: "Đơn hàng chưa check-in nên chưa thể in vé",
+  // Customer care chat (SupportErrorCode)
+  SUPPORT_EMPTY_MESSAGE: "Vui lòng nhập nội dung tin nhắn",
+  SUPPORT_INVALID_IMAGE: "Chỉ gửi được ảnh JPG, PNG hoặc WebP",
+  SUPPORT_IMAGE_NOT_FOUND: "Không tìm thấy ảnh",
+  SUPPORT_MESSAGE_TOO_LONG: "Tin nhắn tối đa 2000 ký tự",
+  SUPPORT_ADMIN_NOT_ALLOWED: "Tài khoản quản trị trả lời khách trong trang Chăm sóc khách hàng",
+  SUPPORT_CONVERSATION_NOT_FOUND: "Không tìm thấy hội thoại",
 });
 
 // Known English backend messages → Vietnamese

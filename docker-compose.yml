@@ -101,6 +101,7 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-cinema-minio}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-cinema_minio_local_pw}
+      MINIO_PRIVATE_BUCKET: cinema-private # customer care pictures, never proxied by Nginx
       MINIO_BUCKET: cinema-images # also hard-coded in frontend-reactjs/nginx.docker.conf (/media/)
       MINIO_PUBLIC_URL: ${APP_URL:-http://localhost:8080}/media
       VNPAY_URL: ${VNPAY_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}

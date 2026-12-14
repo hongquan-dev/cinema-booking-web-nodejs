@@ -69,6 +69,7 @@ Khi chạy bằng `docker compose` ở gốc repo, chỉ cần một Caddy trên
 | `MINIO_ENDPOINT` | `http://127.0.0.1:9010` | S3 API của MinIO (chỉ nghe localhost) |
 | `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` | user riêng của app, không dùng root | xem mục "Lưu ảnh (MinIO)" |
 | `MINIO_BUCKET` | `cinema-images` | |
+| `MINIO_PRIVATE_BUCKET` | `cinema-private` | ảnh trong chat chăm sóc khách hàng, không công khai |
 | `MINIO_PUBLIC_URL` | `https://cinema.example/media` | Nginx `location /media/` proxy tới bucket |
 
 Các bí mật (`JWT_SECRET`, `DB_PASSWORD`, `VNPAY_HASH_SECRET`, `MFA_ENCRYPTION_KEY`, `MINIO_SECRET_KEY`,
@@ -85,6 +86,9 @@ Các bí mật (`JWT_SECRET`, `DB_PASSWORD`, `VNPAY_HASH_SECRET`, `MFA_ENCRYPTIO
    tạo user có quyền `s3:PutObject`/`s3:DeleteObject` trên `cinema-images/*`, rồi đặt user đó vào
    `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` của backend (root giữ riêng trong biến compose).
    Nếu bucket chưa có, backend tự tạo kèm policy chỉ-đọc công khai ở lần upload đầu (cần quyền tạo bucket).
+   Bucket `cinema-private` (ảnh trong chat) không được đặt policy công khai và không proxy qua Nginx; nếu dùng
+   user riêng thì cấp `s3:GetObject`/`s3:PutObject`/`s3:DeleteObject` trên `cinema-private/*`, `s3:ListBucket`,
+   `s3:CreateBucket` và `s3:DeleteBucketPolicy` trên `cinema-private`.
 3. Nginx: khối `location /media/` trong `nginx.conf.example`; `MINIO_PUBLIC_URL=https://cinema.example/media`.
 4. URL ảnh Cloudinary cũ trong DB vẫn hiển thị (CSP còn cho `res.cloudinary.com`); backend không xóa chúng khi
    thay ảnh. Khi đã chuyển hết ảnh cũ sang MinIO thì bỏ `https://res.cloudinary.com` khỏi CSP.
