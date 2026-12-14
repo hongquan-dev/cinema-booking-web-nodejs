@@ -3,6 +3,7 @@
 // Từ md trở lên: thẻ bình thường như bản desktop.
 const BookingSummaryBar = ({ selectedSeats, totalPrice, onContinue }) => {
     const hasSeats = selectedSeats.length > 0;
+    const canContinue = hasSeats && totalPrice > 0; // 0 = bảng giá chưa tải xong
 
     return (
         <div className="w-full sticky bottom-0 z-30 md:static md:px-10 md:mb-11">
@@ -26,9 +27,9 @@ const BookingSummaryBar = ({ selectedSeats, totalPrice, onContinue }) => {
                         <p className="text-base md:text-lg font-semibold text-[#e51932] whitespace-nowrap">{totalPrice.toLocaleString()} đ</p>
                     </div>
                     <button
-                        disabled={!hasSeats}
+                        disabled={!canContinue}
                         className={`px-5 md:px-10 py-2.5 md:py-3 rounded-full font-bold text-sm uppercase tracking-wider transition-all whitespace-nowrap
-                        ${hasSeats
+                        ${canContinue
                                 ? 'bg-[#e51932] hover:bg-red-700 shadow-lg shadow-red-900/20 cursor-pointer'
                                 : 'bg-gray-800 text-gray-500 cursor-not-allowed'}
                     `}

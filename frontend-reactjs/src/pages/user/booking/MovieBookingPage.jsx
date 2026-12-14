@@ -16,6 +16,8 @@ import ticketPriceApi from '../../../services/ticketPriceApi';
 import { toPriceFormat } from '../../../utils/priceFormat';
 import defaultMoviePoster from '../../../assets/default_movie_poster.jpg';
 
+const NO_PRICES = { STANDARD: 0, VIP: 0, SWEETBOX: 0 };
+
 const MovieBookingPage = () => {
     const location = useLocation();
     const navigate = useNavigate();
@@ -31,13 +33,14 @@ const MovieBookingPage = () => {
 
     const [seats, setSeats] = useState([]);
     const [selectedSeats, setSelectedSeats] = useState([]);
-    const [priceMap, setPriceMap] = useState({ STANDARD: 0, VIP: 0, SWEETBOX: 0 });
+    const [priceMap, setPriceMap] = useState(NO_PRICES);
 
     const currentDate = location.state?.currentDate;
     const cinemaId = location.state?.cinemaId;
     const roomType = location.state?.roomType;
 
-    const totalPrice = selectedSeats.reduce((sum, s) => sum + s.price, 0);
+    // tính từ bảng giá của suất đang chọn, không lưu giá vào ghế lúc bấm (giá có thể chưa tải xong hoặc của suất khác)
+    const totalPrice = selectedSeats.reduce((sum, s) => sum + (priceMap[s.seatType] || 0), 0);
     // tăng để tải lại sơ đồ ghế (sau khi hủy đơn chờ thanh toán, các ghế của đơn đó được trả lại)
     const [seatReload, setSeatReload] = useState(0);
     const { pendingOrder, openPendingOrderDialog, PendingOrderDialogElement } = usePendingOrder({
@@ -80,12 +83,13 @@ const MovieBookingPage = () => {
 
     // Call API to get seat layout
     useEffect(() => {
+        let active = true; // bỏ qua kết quả của suất cũ nếu khách đã đổi sang suất khác
         const fetchSeatLayout = async () => {
             try {
                 setLoading(true);
                 const seatRes = await bookingApi.getSeatLayout(selectedShowtime.id);
 
-                setSeats(seatRes.seats);
+                if (active) setSeats(seatRes.seats);
             } catch (error) {
                 console.error("Error fetching seat layout:", error);
             } finally {
@@ -94,6 +98,7 @@ const MovieBookingPage = () => {
         };
 
         if (selectedShowtime) fetchSeatLayout();
+        return () => { active = false; };
     }, [selectedShowtime, seatReload]);
 
     React.useEffect(() => {
@@ -144,6 +149,15 @@ const MovieBookingPage = () => {
         return Object.values(groups);
     }, [seats]);
 
+    // Đổi giờ chiếu: ghế đã chọn, sơ đồ ghế và giá đều thuộc về suất cũ nên phải bỏ
+    const handleSelectShowtime = (item) => {
+        if (item.id === selectedShowtime?.id) return;
+        setSelectedShowtime(item);
+        setSelectedSeats([]);
+        setSeats([]);
+        setPriceMap(NO_PRICES);
+    };
+
     const handleSeatClick = (seat) => {
         if (seat.reserved) return;
         // Một tài khoản chỉ giữ được một đơn chờ thanh toán: báo trước khi cho chọn ghế mới
@@ -157,8 +171,7 @@ const MovieBookingPage = () => {
             if (isSelected) {
                 return prev.filter(s => s.id !== seat.id);
             } else {
-                const price = priceMap[seat.seatType] || 0;
-                return [...prev, { ...seat, price }];
+                return [...prev, seat];
             }
         });
     };
@@ -186,6 +199,7 @@ const MovieBookingPage = () => {
     };
 
     useEffect(() => {
+        let active = true;
         const fetchPrices = async () => {
             if (!selectedShowtime) return;
 
@@ -212,13 +226,14 @@ const MovieBookingPage = () => {
                     newPrices[type] = responses[index].ticketPrice;
                 });
 
-                setPriceMap(newPrices);
+                if (active) setPriceMap(newPrices);
             } catch (error) {
                 console.error("Error when fetching ticket prices:", error);
             }
         };
 
         fetchPrices();
+        return () => { active = false; };
     }, [selectedShowtime]);
 
     return (
@@ -323,7 +338,7 @@ const MovieBookingPage = () => {
                                 return (
                                     <button
                                         key={item.id}
-                                        onClick={() => setSelectedShowtime(item)}
+                                        onClick={() => handleSelectShowtime(item)}
                                         className={`
                                             min-w-25 md:min-w-35 py-1 md:py-2 rounded-full border text-[14px] md:text-[14px] font-bold transition-all duration-300 cursor-pointer
                                             ${isActive

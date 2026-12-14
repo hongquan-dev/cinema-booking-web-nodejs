@@ -34,7 +34,8 @@ const ShowtimeBookingPage = () => {
     const [selectedSeats, setSelectedSeats] = useState([]);
     const [priceMap, setPriceMap] = useState({ STANDARD: 0, VIP: 0, SWEETBOX: 0 });
 
-    const totalPrice = selectedSeats.reduce((sum, s) => sum + s.price, 0);
+    // tính từ bảng giá của suất đang chọn, không lưu giá vào ghế lúc bấm (giá có thể chưa tải xong hoặc của suất khác)
+    const totalPrice = selectedSeats.reduce((sum, s) => sum + (priceMap[s.seatType] || 0), 0);
     // tăng để tải lại sơ đồ ghế (sau khi hủy đơn chờ thanh toán, các ghế của đơn đó được trả lại)
     const [seatReload, setSeatReload] = useState(0);
     const { pendingOrder, openPendingOrderDialog, PendingOrderDialogElement } = usePendingOrder({
@@ -127,8 +128,7 @@ const ShowtimeBookingPage = () => {
             if (isSelected) {
                 return prev.filter(s => s.id !== seat.id);
             } else {
-                const price = priceMap[seat.seatType] || 0;
-                return [...prev, { ...seat, price }];
+                return [...prev, seat];
             }
         });
     };
