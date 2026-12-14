@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import useNotification from '../../../hooks/useNotification';
 import bookingApi from '../../../services/bookingApi';
 import ContentModal from '../../../components/user/common/ContentModal';
+import TrailerButton from '../../../components/user/common/TrailerButton';
 import ticketPriceApi from '../../../services/ticketPriceApi';
 import defaultMoviePoster from '../../../assets/default_movie_poster.jpg';
 
@@ -239,6 +240,7 @@ const ShowtimeBookingPage = () => {
                             {/* Action Buttons */}
                             <div className="flex items-center gap-6 text-[14px] mt-2">
                                 <button className="underline underline-offset-3 cursor-pointer" onClick={() => setIsMovieDetailsOpen(true)}>Chi tiết nội dung</button>
+                                <TrailerButton movie={movie} />
                             </div>
                         </div>
                     </div>

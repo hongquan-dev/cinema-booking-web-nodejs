@@ -4,6 +4,8 @@ import Sidebar from '../../../components/admin/navigation/Sidebar';
 import SelectInput from '../../../components/admin/input/SelectInput';
 import TabsInput from '../../../components/admin/input/TabsInput';
 import TextField from '../../../components/admin/input/TextField';
+import TrailerUrlField from '../../../components/admin/input/TrailerUrlField';
+import { getYouTubeId } from '../../../utils/youtube';
 import { ChevronLeft, Plus, Image as ImageIcon, X } from 'lucide-react';
 import CustomButton from '../../../components/admin/common/CustomButton';
 import Breadcrumbs from '../../../components/admin/navigation/Breadcrumbs';
@@ -104,6 +106,9 @@ export default function AddMovie() {
         }
         if (movieData.selectedActors.length === 0) {
             return await notify('Lỗi nhập liệu', 'Vui lòng thêm ít nhất một diễn viên', 'error');
+        }
+        if (movieData.trailerUrl?.trim() && !getYouTubeId(movieData.trailerUrl)) {
+            return await notify('Lỗi nhập liệu', 'Link trailer phải là link video YouTube (hoặc để trống)', 'error');
         }
 
         setIsLoading(true);
@@ -225,6 +230,10 @@ export default function AddMovie() {
                                 <div className="min-h-20 md:col-span-2">
                                     <TabsInput title={"Diễn viên"} placeholder={"Nhập tên diễn viên"} value={movieData.selectedActors} required={movieData.selectedActors.length === 0} onAdd={(val) => handleArrayChange('selectedActors', val, true)} onRemove={(val) => handleArrayChange('selectedActors', val, false)} />
                                     <p className="text-[11px] text-gray-400 mt-1 ml-1 italic">Nhấn Enter hoặc nhấn dấu + để thêm</p>
+                                </div>
+
+                                <div className="min-h-20 md:col-span-2">
+                                    <TrailerUrlField value={movieData.trailerUrl} onChange={(val) => handleInputChange('trailerUrl', val)} />
                                 </div>
 
                                 {/* Upload area for movie poster with image preview functionality */}

@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 import { checkApiUrlSecurity } from './src/config/buildChecks.js';
 
 // OWASP A02-2: Content-Security-Policy of the frontend.
-// Allowed third parties: Cloudinary images (posters, avatars, posts) and the Google Maps embed (MapPreviewCard).
+// Allowed third parties: Cloudinary images (posters, avatars, posts), the Google Maps embed (MapPreviewCard) and
+// YouTube trailers (TrailerModal: youtube-nocookie.com player, i.ytimg.com thumbnails).
 // Fonts (@fontsource) and the chatbot background pattern (public/patterns) are self-hosted (OWASP A03-7).
 // blob: images are the local previews of files picked for upload. The VNPay payment page is reached
 // by a top-level navigation (window.location.href), which CSP does not restrict.
@@ -19,9 +20,9 @@ function buildCsp(apiUrl, { header = false } = {}) {
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
-    "img-src 'self' data: blob: https://res.cloudinary.com",
+    "img-src 'self' data: blob: https://res.cloudinary.com https://i.ytimg.com",
     `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`,
-    'frame-src https://maps.google.com https://www.google.com',
+    'frame-src https://maps.google.com https://www.google.com https://www.youtube-nocookie.com',
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

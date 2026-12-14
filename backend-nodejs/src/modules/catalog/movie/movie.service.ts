@@ -15,6 +15,7 @@ import {
 } from '../shared/java';
 import { likeContaining } from '../shared/spring-binding';
 import { MovieListResponse, toMovieListResponse } from './dto/movie-list-response';
+import { normalizeTrailerUrl } from './youtube-url';
 
 const FOLDER = 'moviePosters';
 
@@ -35,6 +36,7 @@ export class MovieService {
     target.ageRating = prop(bean, 'ageRating', null);
     target.duration = prop(bean, 'duration', null);
     target.releaseDate = prop(bean, 'releaseDate', null);
+    target.trailerUrl = normalizeTrailerUrl(prop(bean, 'trailerUrl', null));
     target.selectedGenres = prop(bean, 'selectedGenres', []);
     target.selectedFormats = prop(bean, 'selectedFormats', []);
     target.selectedLanguages = prop(bean, 'selectedLanguages', []);

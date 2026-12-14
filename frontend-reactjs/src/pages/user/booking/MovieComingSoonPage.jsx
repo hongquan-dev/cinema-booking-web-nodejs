@@ -4,6 +4,7 @@ import { useLocation, } from 'react-router-dom';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ContentModal from '../../../components/user/common/ContentModal';
+import TrailerButton from '../../../components/user/common/TrailerButton';
 
 const MovieComingSoonPage = () => {
     const [isMovieDetailsOpen, setIsMovieDetailsOpen] = useState(false);
@@ -78,6 +79,7 @@ const MovieComingSoonPage = () => {
                             {/* Action Buttons */}
                             <div className="flex items-center gap-6 text-[14px] mt-2">
                                 <button className="underline underline-offset-3 cursor-pointer" onClick={() => setIsMovieDetailsOpen(true)}>Chi tiết nội dung</button>
+                                <TrailerButton movie={movie} />
                             </div>
                         </div>
                     </div>

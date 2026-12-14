@@ -38,6 +38,8 @@ export const MOVIE_BEAN: BeanDef = {
     // @JsonFormat(shape = STRING, pattern = "yyyy-MM-dd")
     releaseDate: { kind: 'localDate', pattern: true },
     posterUrl: str,
+    // not in the Java entity: added by the NestJS backend (migrations/006-movie-trailer.sql)
+    trailerUrl: str,
     selectedGenres: strList,
     selectedFormats: strList,
     selectedLanguages: strList,
@@ -63,6 +65,7 @@ export const MOVIE_BEAN: BeanDef = {
     'movieName',
     'ageRating',
     'createdAt',
+    'trailerUrl',
   ],
 };
 
