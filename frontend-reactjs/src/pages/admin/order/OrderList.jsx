@@ -22,7 +22,7 @@ export default function OrderList() {
     const [isSidebarOpen, setIsSidebarOpen] = useAdminSidebar();
     const { confirm, ConfirmComponent } = useConfirm();
     const { notify, NotificationComponent } = useNotify();
-    const { printTickets, PrintComponent } = useTicketPrinter({ confirm, notify });
+    const { printTickets, PrintComponent } = useTicketPrinter({ notify });
     const [checkinOrder, setCheckinOrder] = useState(null); // order row being checked in
 
     // --- State Management ---

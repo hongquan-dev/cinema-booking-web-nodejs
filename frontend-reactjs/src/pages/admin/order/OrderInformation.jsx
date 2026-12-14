@@ -59,7 +59,7 @@ export default function OrderInformation() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, reloadKey]);
 
-    const { printTickets, PrintComponent } = useTicketPrinter({ confirm, notify, onPrinted: fetchOrderDetail });
+    const { printTickets, PrintComponent } = useTicketPrinter({ notify, onPrinted: fetchOrderDetail });
     const canCheckIn = orderDetail?.status === TicketStatus.BOOKED && !orderDetail?.checkedInAt;
 
     const formatDate = (dateString) => {
@@ -170,7 +170,7 @@ export default function OrderInformation() {
                                     <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-green-200 bg-green-50 text-green-700 text-xs sm:text-sm font-medium">
                                         <CheckCircle2 size={16} /> Khách đã check-in lúc {formatHm(orderDetail.checkedInAt)}
                                     </span>
-                                    <CustomButton title={orderDetail.printCount > 0 ? `In lại vé (đã in ${orderDetail.printCount})` : "In vé"} icon={Printer}
+                                    <CustomButton title="In vé" icon={Printer}
                                         bgColor="bg-blue-500" hoverColor="hover:bg-blue-600" textColor="white"
                                         onClick={() => printTickets(orderDetail.orderCode)} />
                                 </>
@@ -219,7 +219,6 @@ export default function OrderInformation() {
                                                     </span>
                                                     <span className="text-xs text-gray-500">
                                                         {CHECKIN_METHOD_LABELS[orderDetail.checkinMethod] || orderDetail.checkinMethod}
-                                                        {orderDetail.printCount > 0 ? ` · đã in ${orderDetail.printCount} lần` : ' · chưa in vé'}
                                                     </span>
                                                 </span>
                                             ) : (

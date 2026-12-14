@@ -8,9 +8,8 @@ const formatVnd = (amount) => `${Number(amount ?? 0).toLocaleString('vi-VN')}đ`
  * Tickets of one order laid out for printing (one ticket per seat). Rendered as a direct child of <body> with the
  * class "print-area": on screen it is hidden, when printing only it is shown (see index.css).
  */
-export default function PrintableTickets({ order, printCount, printedAt }) {
+export default function PrintableTickets({ order, printedAt }) {
     if (!order) return null;
-    const isReprint = printCount > 1;
     return createPortal(
         <div className="print-area">
             <div className="print-tickets">
@@ -18,7 +17,6 @@ export default function PrintableTickets({ order, printCount, printedAt }) {
                     <section key={seat.seatNumber} className="print-ticket">
                         <header className="print-ticket__header">
                             <span className="print-ticket__cinema">{order.theaterName}</span>
-                            {isReprint && <span className="print-ticket__reprint">BẢN IN LẠI ({printCount})</span>}
                         </header>
                         <h1 className="print-ticket__movie">{order.movieName}</h1>
                         <dl className="print-ticket__grid">

@@ -118,12 +118,6 @@ select option {
     font-weight: 700;
   }
 
-  .print-ticket__reprint {
-    border: 1px solid #000;
-    padding: 0 1.5mm;
-    font-weight: 700;
-  }
-
   .print-ticket__movie {
     font-size: 13pt;
     font-weight: 800;
