@@ -258,8 +258,8 @@ const ShowtimeBookingPage = () => {
 
                             {/* Action Buttons */}
                             <div className="flex items-center gap-6 text-[13px] md:text-[14px] mt-2">
-                                <button className="underline underline-offset-3 cursor-pointer" onClick={() => setIsMovieDetailsOpen(true)}>Chi tiết nội dung</button>
                                 <TrailerButton movie={movie} />
+                                <button className="underline underline-offset-3 cursor-pointer" onClick={() => setIsMovieDetailsOpen(true)}>Chi tiết nội dung</button>
                             </div>
                         </div>
                     </div>
