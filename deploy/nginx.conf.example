@@ -68,7 +68,7 @@ server {
     # Header bảo mật cho SPA (OWASP A02-B1). CSP = buildCsp(apiUrl, { header: true }) trong
     # frontend-reactjs/vite.config.js với VITE_API_URL=https://cinema.example; sửa cả hai nơi cùng lúc.
     # Lưu ý: add_header ở location con sẽ thay toàn bộ add_header của server, nên các location SPA dùng lại khối này.
-    set $spa_csp "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://res.cloudinary.com; connect-src 'self' https://cinema.example; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    set $spa_csp "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://res.cloudinary.com https://i.ytimg.com; connect-src 'self' https://cinema.example; frame-src https://maps.google.com https://www.google.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
     location / {
         try_files $uri $uri/ /index.html;   # fallback SPA (react-router)
