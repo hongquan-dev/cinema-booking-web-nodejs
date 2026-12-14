@@ -15,6 +15,10 @@
   Biến môi trường `MINIO_*` trong `backend-nodejs/.env.example`. Deploy: mục "Lưu ảnh (MinIO)" trong `deploy/README.md`.
 - URL Cloudinary cũ còn trong DB vẫn hiển thị nhưng backend bỏ qua (không xóa) khi thay ảnh.
 
+## Thanh toán: VNPay và chuyển khoản QR (SePay)
+- SePay: `backend-nodejs/src/modules/account/payment/sepay*.ts`, `vietqr.ts`; trang `/payment/qr/:orderCode`. Cấu hình
+  `SEPAY_*`, cách thử trên local và đưa lên server: `docs/sepay.md`. Đơn chỉ được xác nhận bởi webhook có chữ ký HMAC.
+
 ## Docker (cách chạy chuẩn của dự án)
 - `docker compose up -d --build` ở gốc repo -> http://localhost:8080 (admin mặc định `admin` / `Admin@123456`).
   Dev hot reload: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build` -> http://localhost:5173.

@@ -8,8 +8,18 @@ export type RefundStatus = (typeof RefundStatus)[number];
  * USER_CANCELLED / ADMIN_CANCELLED: a paid (BOOKED) order cancelled through PUT /api/bookings/cancel/{orderCode};
  * PAID_AFTER_EXPIRY / PAID_AFTER_CANCELLATION: VNPay confirmed a payment for an order that was already
  * EXPIRED / CANCELLED (the seats may have been resold, so the order is not revived).
+ * Bank transfers only (SePay, migrations/008): UNDERPAID (order not confirmed, the whole transfer goes back), OVERPAID
+ * (order confirmed, the excess goes back), DUPLICATE_PAYMENT (transfer for an order that is already paid).
  */
-export const RefundReason = ['USER_CANCELLED', 'ADMIN_CANCELLED', 'PAID_AFTER_EXPIRY', 'PAID_AFTER_CANCELLATION'] as const;
+export const RefundReason = [
+  'USER_CANCELLED',
+  'ADMIN_CANCELLED',
+  'PAID_AFTER_EXPIRY',
+  'PAID_AFTER_CANCELLATION',
+  'UNDERPAID',
+  'OVERPAID',
+  'DUPLICATE_PAYMENT',
+] as const;
 export type RefundReason = (typeof RefundReason)[number];
 
 /**
@@ -36,6 +46,10 @@ export class RefundRequest {
 
   @Column({ type: 'varchar', name: 'reason', length: 30 })
   reason: RefundReason;
+
+  /** The bank transfer to give back, "SEPAY-<id>" (NULL for VNPay and cancellations) */
+  @Column({ type: 'varchar', name: 'transaction_ref', length: 50, nullable: true })
+  transactionRef: string | null;
 
   @Column({ type: 'varchar', name: 'status', length: 20 })
   status: RefundStatus;

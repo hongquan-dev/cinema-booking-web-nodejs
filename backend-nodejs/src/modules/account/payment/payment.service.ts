@@ -5,7 +5,7 @@ import { DataSource, In, QueryFailedError } from 'typeorm';
 import { isAfter, isBefore, nowLocalDateTime, plusMinutes } from '../../../common/local-date-time';
 import { securityLog } from '../../../common/security-log';
 import { appConfig } from '../../../config';
-import { type DayType, MovieFormat, SeatType } from '../../../entities/enums';
+import { type DayType, MovieFormat, type PaymentMethod, SeatType } from '../../../entities/enums';
 import { Seat } from '../../../entities/seat.entity';
 import { Showtime } from '../../../entities/showtime.entity';
 import { Ticket } from '../../../entities/ticket.entity';
@@ -42,6 +42,16 @@ export class PendingOrderExistsError extends Error {
   constructor(public readonly orderCode: string | null) {
     super('You already have an order awaiting payment. Please complete it or wait for it to expire.');
   }
+}
+
+/**
+ * How the customer pays an order: `paymentUrl` is the VNPay page to open; for SEPAY it is null and the frontend shows
+ * the QR code of `orderCode` (GET /api/payment/sepay/:orderCode).
+ */
+export interface PaymentStart {
+  orderCode: string;
+  paymentMethod: PaymentMethod;
+  paymentUrl: string | null;
 }
 
 /** The user's unpaid order, as GET /api/payment/pending returns it. */
@@ -82,10 +92,15 @@ export class PaymentService {
    * from the ticket_prices table (same criteria as GET /api/admin/ticket-prices/calculate used by the frontend),
    * seats must be active seats of the showtime's room, and a user may hold only one PENDING order at a time.
    */
-  async createPaymentUrl(dto: CreatePaymentDto, user: User, request: Request): Promise<string> {
+  async createPaymentUrl(dto: CreatePaymentDto, user: User, request: Request): Promise<PaymentStart> {
     PaymentService.assertMayBook(user);
+    const { paymentMethod } = dto;
+    // refused before anything is created: an order must never be payable without a webhook to confirm it
+    if (paymentMethod === 'SEPAY' && !appConfig.sepay.configured) {
+      throw new JavaIllegalArgumentException('Bank transfer payment is not available at the moment.');
+    }
     let order: Record<string, unknown> = {};
-    const url = await this.dataSource.transaction(async (m) => {
+    const start = await this.dataSource.transaction(async (m): Promise<PaymentStart> => {
       // serialize concurrent orders of the same user (pending-order limit below)
       await m.query('SELECT u.id FROM users u WHERE u.id = $1 FOR UPDATE', [user.id]);
       const pending: { order_code?: string }[] = await m.query(
@@ -141,6 +156,7 @@ export class PaymentService {
         ticket.seat = seat;
         ticket.status = 'PENDING';
         ticket.finalPrice = price;
+        ticket.paymentMethod = paymentMethod;
         try {
           await m.save(ticket);
         } catch (e) {
@@ -153,12 +169,16 @@ export class PaymentService {
       // vnp_Amount = total VND x 100, the unit processIpn compares against (orderAmount)
       const amount = String(totalCents);
       const now = nowLocalDateTime();
-      order = { orderCode, amount, showtimeId: showtime.id, seatCount: seats.length };
-      return PaymentService.vnpayUrl(orderCode, amount, now, plusMinutes(now, PAYMENT_EXPIRE_MINUTES), request);
+      order = { orderCode, amount, showtimeId: showtime.id, seatCount: seats.length, paymentMethod };
+      const paymentUrl =
+        paymentMethod === 'SEPAY'
+          ? null
+          : PaymentService.vnpayUrl(orderCode, amount, now, plusMinutes(now, PAYMENT_EXPIRE_MINUTES), request);
+      return { orderCode, paymentMethod, paymentUrl };
     });
     // OWASP A09-2 (after commit); the signed URL itself is never logged
     securityLog('PAYMENT_CREATED', { outcome: 'success', userId: user.id, ...order });
-    return url;
+    return start;
   }
 
   /**
@@ -224,14 +244,15 @@ export class PaymentService {
   }
 
   /**
-   * A new VNPay URL for the user's own PENDING order (payment page closed before paying). Same vnp_TxnRef and
+   * Resumes the user's own PENDING order with the method it was created with (payment page closed before paying):
+   * a SEPAY order answers its order code (QR page), a VNPAY order a new VNPay URL. Same vnp_TxnRef and
    * amount, so the IPN still matches the order; vnp_ExpireDate stays the ORIGINAL deadline, so resuming never
    * extends how long the seats are held. Errors: JavaIllegalArgumentException -> 400 + message.
    */
-  async resumePaymentUrl(orderCode: string, user: User, request: Request): Promise<string> {
+  async resumePaymentUrl(orderCode: string, user: User, request: Request): Promise<PaymentStart> {
     PaymentService.assertMayBook(user);
     let order: Record<string, unknown> = {};
-    const url = await this.dataSource.transaction(async (m) => {
+    const start = await this.dataSource.transaction(async (m): Promise<PaymentStart> => {
       const rows: { id: string }[] = await m.query(LOCK_ORDER_TICKETS_SQL, [orderCode]);
       const tickets = rows.length === 0 ? [] : await m.find(Ticket, { where: { id: In(rows.map((r) => r.id)) } });
       // someone else's order answers like an unknown one (OWASP A01)
@@ -247,11 +268,17 @@ export class PaymentService {
         throw new JavaIllegalArgumentException('The payment time of this order has expired. Please cancel it and book again.');
       }
       const amount = String(Math.round(PaymentService.orderAmount(tickets)));
-      order = { orderCode, amount, showtimeId: pendingOrder.showtimeId, seatCount: tickets.length, resumed: true };
-      return PaymentService.vnpayUrl(orderCode, amount, now, pendingOrder.paymentExpiresAt, request);
+      const paymentMethod = tickets[0].paymentMethod ?? 'VNPAY';
+      const seatCount = tickets.length;
+      order = { orderCode, amount, showtimeId: pendingOrder.showtimeId, seatCount, paymentMethod, resumed: true };
+      const paymentUrl =
+        paymentMethod === 'SEPAY'
+          ? null
+          : PaymentService.vnpayUrl(orderCode, amount, now, pendingOrder.paymentExpiresAt, request);
+      return { orderCode, paymentMethod, paymentUrl };
     });
     securityLog('PAYMENT_CREATED', { outcome: 'success', userId: user.id, ...order });
-    return url;
+    return start;
   }
 
   /**

@@ -34,3 +34,17 @@ export function safePaymentUrl(value, allowedHosts = parsePaymentHosts(DEFAULT_P
   if (!allowedHosts.includes(url.hostname.toLowerCase())) return null;
   return url.href;
 }
+
+/**
+ * Where to pay an order, from the answer of create-url / resume { orderCode, paymentMethod, paymentUrl }:
+ * { route } = page of this site (QR code), { url } = payment gateway, null = nothing that may be followed.
+ */
+export function paymentDestination(start, allowedHosts) {
+  if (start?.paymentMethod === "SEPAY") {
+    return typeof start.orderCode === "string" && /^[0-9A-Za-z]+$/.test(start.orderCode)
+      ? { route: `/payment/qr/${start.orderCode}` }
+      : null;
+  }
+  const url = safePaymentUrl(start?.paymentUrl, allowedHosts);
+  return url ? { url } : null;
+}

@@ -14,17 +14,19 @@ import { AdminRefundController } from './payment/admin-refund.controller';
 import { PaymentController } from './payment/payment.controller';
 import { PaymentService } from './payment/payment.service';
 import { RefundService } from './payment/refund.service';
+import { SepayController } from './payment/sepay.controller';
+import { SepayService } from './payment/sepay.service';
 import { MeController } from './user/me.controller';
 import { MfaController } from './user/mfa.controller';
 import { MfaService } from './user/mfa.service';
 import { UserController } from './user/user.controller';
 import { UserService } from './user/user.service';
 
-/** ACCOUNT group: auth, users, bookings, payment (VNPay), refunds (admin), counter check-in, chatbot. */
+/** ACCOUNT group: auth, users, bookings, payment (VNPay, SePay bank transfer), refunds (admin), counter check-in, chatbot. */
 @Module({
   imports: [SchedulingModule], // TicketPriceService: server-side ticket pricing in PaymentService (OWASP A06-1)
-  controllers: [AuthController, UserController, MeController, MfaController, BookingController, PaymentController, AdminRefundController, ChatBotController,
+  controllers: [AuthController, UserController, MeController, MfaController, BookingController, PaymentController, SepayController, AdminRefundController, ChatBotController,
     CheckinController, AdminCheckinController],
-  providers: [AuthService, UserDetailsServiceImpl, UserService, MfaService, BookingService, PaymentService, RefundService, ChatBotService, CheckinService],
+  providers: [AuthService, UserDetailsServiceImpl, UserService, MfaService, BookingService, PaymentService, SepayService, RefundService, ChatBotService, CheckinService],
 })
 export class AccountModule {}

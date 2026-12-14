@@ -10,17 +10,15 @@ import useConfirm from '../../../hooks/useConfirm';
 import useNotification from '../../../hooks/useNotification';
 import paymentApi from '../../../services/paymentApi';
 import usePendingOrder from '../../../hooks/usePendingOrder';
+import useOpenPayment from '../../../hooks/useOpenPayment';
 import { getSession } from '../../../auth/sessionStore';
 import { ROLE_ADMIN } from '../../../auth/authLogic';
 import { getErrorCode, getErrorMessage } from '../../../utils/errorMessage';
-import { parsePaymentHosts, safePaymentUrl } from '../../../utils/paymentUrl';
-
-// OWASP A01 (open redirect): only https URLs on the payment gateway hosts are followed
-const PAYMENT_HOSTS = parsePaymentHosts(import.meta.env.VITE_PAYMENT_HOSTS);
 
 const PaymentPage = () => {
     const location = useLocation();
     const navigate = useNavigate();
+    const openPayment = useOpenPayment();
     const { confirm, ConfirmComponent } = useConfirm();
     const { notify, NotificationComponent } = useNotification();
     // hủy đơn chờ cũ xong thì quay lại chọn ghế (ghế vừa chọn có thể đã được trả lại hoặc vẫn còn trống)
@@ -32,6 +30,7 @@ const PaymentPage = () => {
     // OWASP A10-15: hooks before the early return below (Rules of Hooks)
     const [selectedMethod, setSelectedMethod] = useState('vnpay');
     const [isAgreed, setIsAgreed] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
 
     if (!showtime || !selectedSeats || selectedSeats.length === 0 || !totalPrice) {
         return (
@@ -89,8 +88,9 @@ const PaymentPage = () => {
                 return;
             }
 
-            if (selectedMethod === 'vnpay') {
-                const isConfirmed = await confirm(
+            if (selectedMethod === 'vnpay' || selectedMethod === 'sepay') {
+                // Trang mã QR đã hiện đủ thông tin và cho hủy đơn nên không cần hỏi lại
+                const isConfirmed = selectedMethod === 'sepay' || await confirm(
                     "Xác nhận thanh toán",
                     `Bạn có chắc chắn muốn tiến hành thanh toán ${totalPrice.toLocaleString('vi-VN')} VNĐ qua cổng VNPAY Sandbox cho ghế ${selectedSeats.map(seat => seat.seatNumber).join(', ')} ?`, 'info'
                 );
@@ -102,19 +102,14 @@ const PaymentPage = () => {
                 // Người mua lấy từ token, giá do server tự tính (OWASP A06-1) - chỉ gửi suất chiếu và ghế.
                 const payload = {
                     showtimeId: showtime.id,
-                    seatIds: seatIds
+                    seatIds: seatIds,
+                    paymentMethod: selectedMethod.toUpperCase()
                 };
 
+                setSubmitting(true);
                 try {
-                    const res = await paymentApi.createPaymentUrl(payload);
-
-                    const paymentUrl = res && res.paymentUrl ? safePaymentUrl(res.paymentUrl, PAYMENT_HOSTS) : null;
-                    if (paymentUrl) {
-                        window.location.href = paymentUrl;
-                    } else if (res && res.paymentUrl) {
+                    if (!openPayment(await paymentApi.createPaymentUrl(payload))) {
                         await notify('Lỗi xảy ra', 'Đường dẫn thanh toán không hợp lệ, vui lòng thử lại sau', 'error');
-                    } else {
-                        await notify('Lỗi xảy ra', 'Không thể khởi tạo đường dẫn thanh toán từ hệ thống', 'error');
                     }
                 } catch (error) {
                     const code = getErrorCode(error);
@@ -131,12 +126,14 @@ const PaymentPage = () => {
                     }
                     // OWASP A10-14: never show raw server data (only short 4xx business messages)
                     await notify('Lỗi hệ thống', getErrorMessage(error, 'Có lỗi xảy ra trong quá trình thanh toán'), 'error');
+                } finally {
+                    setSubmitting(false);
                 }
             }
 
             else {
                 // Vé chỉ được tạo qua cổng thanh toán (OWASP A06-2) - các phương thức khác chưa hỗ trợ.
-                await notify('Chưa hỗ trợ', 'Phương thức thanh toán này hiện chưa được hỗ trợ, vui lòng chọn VNPAY', 'info');
+                await notify('Chưa hỗ trợ', 'Phương thức thanh toán này hiện chưa được hỗ trợ, vui lòng chọn VNPAY hoặc VietQR', 'info');
             }
         } catch {
             await notify('Lỗi kết nối', 'Có lỗi xảy ra trong quá trình kết nối cổng thanh toán', 'error');
@@ -242,7 +239,7 @@ const PaymentPage = () => {
                             <div className="space-y-3">
                                 {[
                                     { id: 'vnpay', name: 'VNPAY', logo: vnpayLogo, style: 'w-12 h-4 mr-2' },
-                                    { id: 'vietqr', name: 'VietQR', logo: vietqrLogo, style: 'w-12 h-3 mr-2' },
+                                    { id: 'sepay', name: 'VietQR', logo: vietqrLogo, style: 'w-12 h-3 mr-2' },
                                     { id: 'viettel', name: 'Viettel Money', logo: viettelMoneyLogo, style: 'w-12 h-4 mr-2' },
                                     { id: 'momo', name: 'MoMo', logo: momoLogo, style: 'w-12 h-5 mr-2 rounded-sm' },
                                 ].map((method) => (
@@ -304,7 +301,7 @@ const PaymentPage = () => {
                             {/* Action Buttons */}
                             <div className="mt-6 space-y-3">
                                 <button
-                                    disabled={!isAgreed}
+                                    disabled={!isAgreed || submitting}
                                     onClick={handleConfirmPayment}
                                     className={`w-full py-3 rounded-3xl font-semibold tracking-widest text-sm transition-all duration-300
                                         ${isAgreed
@@ -312,7 +309,7 @@ const PaymentPage = () => {
                                             : 'bg-[#e51932]/70 text-gray-400 opacity-50 cursor-not-allowed'}
                                     `}
                                 >
-                                    Thanh toán
+                                    {submitting ? 'Đang xử lý...' : 'Thanh toán'}
                                 </button>
                                 <button className="w-full cursor-pointer py-2 font-medium text-sm hover:text-white hover:underline transition-all"
                                     onClick={() => navigate(`/booking/${showtime.id}`)}>

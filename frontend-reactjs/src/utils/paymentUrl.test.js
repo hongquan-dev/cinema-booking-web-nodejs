@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_PAYMENT_HOSTS, parsePaymentHosts, safePaymentUrl } from "./paymentUrl.js";
+import { DEFAULT_PAYMENT_HOSTS, parsePaymentHosts, paymentDestination, safePaymentUrl } from "./paymentUrl.js";
 
 const VNPAY = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=100&vnp_TxnRef=ABC";
 
@@ -37,4 +37,15 @@ test("VITE_PAYMENT_HOSTS parsing: trimmed, lower-cased; empty falls back to the 
   assert.equal(safePaymentUrl("https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_TxnRef=A"), "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?vnp_TxnRef=A");
   assert.equal(safePaymentUrl("https://pay.example.com/x", parsePaymentHosts("pay.example.com")), "https://pay.example.com/x");
   assert.equal(safePaymentUrl(VNPAY, parsePaymentHosts("pay.example.com")), null);
+});
+
+test("paymentDestination: QR page for SEPAY, checked gateway URL otherwise", () => {
+  const hosts = parsePaymentHosts("");
+  assert.deepEqual(paymentDestination({ paymentMethod: "SEPAY", orderCode: "261214ABC", paymentUrl: null }, hosts), {
+    route: "/payment/qr/261214ABC",
+  });
+  assert.equal(paymentDestination({ paymentMethod: "SEPAY", orderCode: "../../evil" }, hosts), null);
+  assert.deepEqual(paymentDestination({ paymentMethod: "VNPAY", orderCode: "A", paymentUrl: VNPAY }, hosts), { url: VNPAY });
+  assert.equal(paymentDestination({ paymentMethod: "VNPAY", paymentUrl: "https://evil.example/" }, hosts), null);
+  assert.equal(paymentDestination(undefined, hosts), null);
 });

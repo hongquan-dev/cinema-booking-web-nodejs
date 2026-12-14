@@ -141,11 +141,11 @@ describe('refund de-duplication (OWASP A08-B2)', () => {
     expect(events()).toContainEqual(expect.objectContaining({ event: 'PAYMENT_IPN_REPLAY' }));
   });
 
-  it('a second refund for the same order and reason is DUPLICATE (ON CONFLICT (order_code, reason))', async () => {
+  it('a second refund for the same order and reason is DUPLICATE (ON CONFLICT DO NOTHING)', async () => {
     const { m, inserts } = makeManager([], { inserted: () => false });
     const r = await createRefundRequest(m as never, { orderCode: 'ORDER1', userId: 'u1', amount: 1, reason: 'PAID_AFTER_EXPIRY' });
     expect(r).toBe(REFUND_DUPLICATE);
-    expect(inserts('refund_requests')[0].text).toMatch(/ON CONFLICT \(order_code, reason\) DO NOTHING RETURNING id$/);
+    expect(inserts('refund_requests')[0].text).toMatch(/ON CONFLICT \(order_code, reason, \(COALESCE\(transaction_ref, ''\)\)\) DO NOTHING RETURNING id$/);
     expect(events()).toContainEqual(expect.objectContaining({ event: 'REFUND_DUPLICATE' }));
     expect(events().some((e) => e.event === 'REFUND_REQUESTED')).toBe(false);
   });

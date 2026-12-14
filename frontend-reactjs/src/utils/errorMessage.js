@@ -30,6 +30,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
 
 // Known English backend messages → Vietnamese
 export const KNOWN_MESSAGES = Object.freeze({
+  "Bank transfer payment is not available at the moment.": "Thanh toán VietQR hiện chưa sẵn sàng, vui lòng chọn phương thức khác",
   "Old password is incorrect": "Mật khẩu cũ không chính xác",
   "Current password is incorrect": "Mật khẩu hiện tại không đúng",
   "Current password is required to change the email": "Vui lòng nhập mật khẩu hiện tại để đổi email",

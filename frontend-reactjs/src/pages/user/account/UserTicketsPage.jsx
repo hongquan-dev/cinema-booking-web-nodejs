@@ -6,16 +6,13 @@ import { useNavigate } from 'react-router-dom';
 import { TicketStatus } from '../../../enums/ticketStatus';
 import bookingApi from '../../../services/bookingApi';
 import paymentApi from '../../../services/paymentApi';
-import { parsePaymentHosts, safePaymentUrl } from '../../../utils/paymentUrl';
+import useOpenPayment from '../../../hooks/useOpenPayment';
 import useNotification from '../../../hooks/useNotification';
 import useConfirm from '../../../hooks/useConfirm';
 import TicketCard from '../../../components/user/card/TicketCard';
 import TicketDetailModal from '../../../components/user/card/TicketDetailModal';
 import { generateTicketDocx } from '../../../utils/exportDocx';
 import { getErrorMessage } from '../../../utils/errorMessage';
-
-// OWASP A01 (open redirect): only https URLs on the payment gateway hosts are followed
-const PAYMENT_HOSTS = parsePaymentHosts(import.meta.env.VITE_PAYMENT_HOSTS);
 
 const formatVnd = (amount) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Number(amount ?? 0));
@@ -32,6 +29,7 @@ const UserTicketsPage = () => {
     const { confirm, ConfirmComponent } = useConfirm();
     const itemsPerPage = 5;
     const navigate = useNavigate();
+    const openPayment = useOpenPayment();
 
     useEffect(() => {
         const fetchUserTickets = async () => {
@@ -92,16 +90,12 @@ const UserTicketsPage = () => {
 
     const currentTickets = orders;
 
-    // Mở lại trang VNPay cho đơn chưa thanh toán (cùng mã đơn, hạn thanh toán không đổi)
+    // Mở lại trang VNPay hoặc mã QR cho đơn chưa thanh toán (cùng mã đơn, hạn thanh toán không đổi)
     const handleResumePayment = async () => {
         setResuming(true);
         try {
             const res = await paymentApi.resumePayment(selectedTicket.id);
-            const url = safePaymentUrl(res?.paymentUrl, PAYMENT_HOSTS);
-            if (url) {
-                window.location.href = url;
-                return;
-            }
+            if (openPayment(res)) return;
             notify('Lỗi', 'Đường dẫn thanh toán không hợp lệ, vui lòng thử lại sau', 'error');
         } catch (error) {
             notify('Lỗi', getErrorMessage(error, 'Không thể tiếp tục thanh toán. Vui lòng thử lại sau'), 'error');

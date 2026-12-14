@@ -61,6 +61,7 @@ Khi chạy bằng `docker compose` ở gốc repo, chỉ cần một Caddy trên
 | `DB_ALLOW_SUPERUSER` | `false` | |
 | `VNPAY_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | thông tin production của VNPay | |
 | `VNPAY_RETURN_URL` | `https://cinema.example/payment-result` | |
+| `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_NAME`, `SEPAY_WEBHOOK_SECRET` | chuyển khoản QR, xem `docs/sepay.md` | |
 | `MFA_ENCRYPTION_KEY` | `openssl rand -base64 32` | cần cho `ADMIN_MFA_REQUIRED=true` |
 | `ADMIN_MFA_REQUIRED` | `true` | admin chưa bật MFA nhận 403 trên `/api/admin/**` |
 | `ALERT_WEBHOOK_URL` | URL webhook `https://` | bắt buộc https khi production; là bí mật |

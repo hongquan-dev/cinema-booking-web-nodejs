@@ -73,6 +73,7 @@ describe('SecurityMiddleware - ROLE_ADMIN for /api/admin/** (OWASP A01-1)', () =
 
   it.each([
     ['GET', '/api/payment/vnpay-ipn'],
+    ['POST', '/api/payment/sepay-webhook'],
     ['GET', '/api/admin/posts'],
     ['GET', '/api/admin/posts/p1'],
     ['GET', '/api/admin/movie-show-dates'],

@@ -14,6 +14,10 @@ export type SeatType = (typeof SeatType)[number];
 export const Role = ['ROLE_USER', 'ROLE_ADMIN'] as const;
 export type Role = (typeof Role)[number];
 
+/** How an order is paid: the VNPay gateway, or a bank transfer by VietQR code confirmed by the SePay webhook. */
+export const PaymentMethod = ['VNPAY', 'SEPAY'] as const;
+export type PaymentMethod = (typeof PaymentMethod)[number];
+
 export const TicketStatus = ['PENDING', 'BOOKED', 'CANCELLED', 'EXPIRED'] as const;
 export type TicketStatus = (typeof TicketStatus)[number];
 

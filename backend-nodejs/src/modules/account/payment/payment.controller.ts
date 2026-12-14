@@ -17,7 +17,8 @@ export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}
 
   /**
-   * OWASP A06-1/A01-8 (deviates from Java): body is { showtimeId, seatIds } only - the buyer is the JWT user and
+   * 200 PaymentStart { orderCode, paymentMethod, paymentUrl } (paymentUrl is null for SEPAY: show the QR page).
+   * OWASP A06-1/A01-8 (deviates from Java): body is { showtimeId, seatIds, paymentMethod? } - the buyer is the JWT user and
    * the amount is computed server-side; `userId` / `totalPrice` are ignored. Errors: 400 + plain message;
    * 403 {message, code: ADMIN_CANNOT_BOOK} for an admin account (an unverified email may still book);
    * 409 {message, code: PENDING_ORDER_EXISTS, orderCode} when the user already holds an unpaid order.
@@ -31,8 +32,7 @@ export class PaymentController {
     try {
       if (user == null) return ResponseEntity.status(401); // unreachable: route requires a JWT
       const dto = validateCreatePayment(payload);
-      const paymentUrl = await this.paymentService.createPaymentUrl(dto, user, request);
-      return ResponseEntity.ok({ paymentUrl });
+      return ResponseEntity.ok(await this.paymentService.createPaymentUrl(dto, user, request));
     } catch (e) {
       // OWASP A06-10/A07-6 (NOT IN JAVA): admin account or unverified email -> 403 {message, code}
       if (e instanceof PaymentForbiddenError) return ResponseEntity.status(403, { message: e.message, code: e.code });
@@ -53,7 +53,7 @@ export class PaymentController {
   }
 
   /**
-   * New VNPay URL for the user's own PENDING order (same order code, original deadline): 200 { paymentUrl };
+   * Resumes the user's own PENDING order (same order code and method, original deadline): 200 PaymentStart;
    * 400 + message (not found / not pending / expired); 403 {message, code} for an admin account.
    */
   @Post('resume/:orderCode')
@@ -64,8 +64,7 @@ export class PaymentController {
   ) {
     try {
       if (user == null) return ResponseEntity.status(401); // unreachable: route requires a JWT
-      const paymentUrl = await this.paymentService.resumePaymentUrl(orderCode, user, request);
-      return ResponseEntity.ok({ paymentUrl });
+      return ResponseEntity.ok(await this.paymentService.resumePaymentUrl(orderCode, user, request));
     } catch (e) {
       if (e instanceof PaymentForbiddenError) return ResponseEntity.status(403, { message: e.message, code: e.code });
       if (isIllegalArgument(e)) return ResponseEntity.badRequest(clientMessage(e, javaMessageOf));

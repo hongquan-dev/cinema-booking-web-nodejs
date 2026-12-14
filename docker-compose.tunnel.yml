@@ -1,0 +1,43 @@
+# Local test of the SePay webhook with real transfers: gives the local backend a temporary public https URL.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml logs tunnel      -> https://<random>.trycloudflare.com
+#   docker compose -f docker-compose.yml -f docker-compose.tunnel.yml rm -sf tunnel webhook-gate   -> closes it
+#
+# Webhook URL to enter in SePay: https://<random>.trycloudflare.com/api/payment/sepay-webhook (docs/sepay.md).
+# The URL changes every time the tunnel restarts. Only that one path is public: webhook-gate answers 404 to the rest,
+# so the local site and its default admin password are not exposed. Not used on the server (it has its own domain).
+services:
+  webhook-gate:
+    image: nginx:1.30-alpine
+    restart: "no"
+    configs:
+      - source: webhook-gate
+        target: /etc/nginx/conf.d/default.conf
+    depends_on:
+      - backend
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: "no"
+    command: tunnel --no-autoupdate --url http://webhook-gate:80
+    depends_on:
+      - webhook-gate
+
+configs:
+  webhook-gate:
+    content: |
+      server {
+          listen 80;
+          server_tokens off;
+          client_max_body_size 100k;
+          resolver 127.0.0.11 valid=10s ipv6=off;
+          set $$backend http://backend:8082;
+          location = /api/payment/sepay-webhook {
+              limit_except POST { deny all; }
+              proxy_pass $$backend;
+              proxy_set_header Host $$host;
+              proxy_set_header X-Forwarded-For $$remote_addr;
+          }
+          location / { return 404; }
+      }

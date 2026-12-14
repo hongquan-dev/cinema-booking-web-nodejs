@@ -11,7 +11,13 @@ const paymentApi = {
         return axiosClient.get("/api/payment/pending");
     },
 
-    // Link VNPay mới cho đơn PENDING của chính mình (cùng mã đơn, giữ nguyên hạn thanh toán ban đầu)
+    // Đơn của chính mình kèm mã QR chuyển khoản: { data: { status, transfer: { qrContent, ... } | null, ... } }.
+    // Đơn chuyển sang BOOKED khi backend nhận webhook của SePay.
+    getQrOrder: (orderCode) => {
+        return axiosClient.get(`/api/payment/sepay/${encodeURIComponent(orderCode)}`);
+    },
+
+    // Thanh toán tiếp đơn PENDING của chính mình bằng phương thức đã chọn (cùng mã đơn, giữ nguyên hạn ban đầu)
     resumePayment: (orderCode) => {
         return axiosClient.post(`/api/payment/resume/${encodeURIComponent(orderCode)}`);
     },

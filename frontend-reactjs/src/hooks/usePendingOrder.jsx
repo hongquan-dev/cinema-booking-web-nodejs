@@ -4,13 +4,10 @@ import paymentApi from '../services/paymentApi';
 import bookingApi from '../services/bookingApi';
 import { useSession } from '../auth/session';
 import { getErrorMessage } from '../utils/errorMessage';
-import { parsePaymentHosts, safePaymentUrl } from '../utils/paymentUrl';
-
-// OWASP A01 (open redirect): only https URLs on the payment gateway hosts are followed
-const PAYMENT_HOSTS = parsePaymentHosts(import.meta.env.VITE_PAYMENT_HOSTS);
+import useOpenPayment from './useOpenPayment';
 
 /**
- * The logged-in user's unpaid (PENDING) order and the dialog to resume or cancel it.
+ * The logged-in user's unpaid (PENDING) order and the dialog to resume (VNPay or QR code) or cancel it.
  *   pendingOrder            loaded once the session is authenticated (null when there is none)
  *   openPendingOrderDialog  re-reads the order from the server and shows the dialog; resolves to the order or null
  *   PendingOrderDialogElement  render it once in the page
@@ -18,6 +15,7 @@ const PAYMENT_HOSTS = parsePaymentHosts(import.meta.env.VITE_PAYMENT_HOSTS);
  */
 export default function usePendingOrder({ onCancelled } = {}) {
     const session = useSession();
+    const openPayment = useOpenPayment();
     const authenticated = session.status === 'authenticated';
     const [loadedOrder, setPendingOrder] = useState(null);
     const pendingOrder = authenticated ? loadedOrder : null;
@@ -66,13 +64,10 @@ export default function usePendingOrder({ onCancelled } = {}) {
         setError(null);
         try {
             const res = await paymentApi.resumePayment(pendingOrder.orderCode);
-            const url = safePaymentUrl(res?.paymentUrl, PAYMENT_HOSTS);
-            if (!url) {
+            if (!openPayment(res)) {
                 setError('Đường dẫn thanh toán không hợp lệ, vui lòng thử lại sau');
                 setBusy(false);
-                return;
             }
-            window.location.href = url;
         } catch (e) {
             setError(getErrorMessage(e, 'Không thể tiếp tục thanh toán, vui lòng thử lại'));
             setBusy(false);

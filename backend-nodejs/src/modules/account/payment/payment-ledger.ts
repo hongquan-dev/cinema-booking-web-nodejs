@@ -115,19 +115,63 @@ export async function recordPaymentTransaction(
   });
 }
 
+/** SePay transactionDate "yyyy-MM-dd HH:mm:ss" (Vietnam time) -> LocalDateTime (null when absent or malformed). */
+export function sepayDate(s: unknown): string | null {
+  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') : null;
+}
+
+export interface SepayTransaction {
+  orderCode: string;
+  sepayId: number;
+  /** VND */
+  amount: number;
+  gateway: string;
+  payDate: string | null;
+  referenceCode: string;
+  status: PaymentTransactionStatus;
+}
+
+/** Same contract as recordPaymentTransaction, for a bank transfer; replay key: sepay_id (migrations/008). */
+export async function recordSepayTransaction(
+  m: EntityManager,
+  tx: SepayTransaction,
+): Promise<'RECORDED' | 'REPLAY' | typeof LEDGER_UNAVAILABLE> {
+  return inSavepoint(m, 'payment_transactions', { orderCode: tx.orderCode, sepayId: tx.sepayId }, async () => {
+    const rows: unknown[] = await m.query(
+      'INSERT INTO payment_transactions (id, order_code, provider, sepay_id, amount, bank_code, pay_date, ' +
+        "reference_code, status, created_at) VALUES ($1, $2, 'SEPAY', $3, $4, $5, $6, $7, $8, $9) " +
+        'ON CONFLICT (sepay_id) DO NOTHING RETURNING id',
+      [
+        randomUUID(),
+        tx.orderCode,
+        tx.sepayId,
+        tx.amount,
+        str(tx.gateway, 20),
+        tx.payDate,
+        str(tx.referenceCode, 100),
+        tx.status,
+        nowLocalDateTime(),
+      ],
+    );
+    return Array.isArray(rows) && rows.length > 0 ? 'RECORDED' : 'REPLAY';
+  });
+}
+
 export interface NewRefundRequest {
   orderCode: string;
   userId: string | null;
   /** VND */
   amount: number;
   reason: RefundReason;
+  /** the bank transfer to give back (SePay): an order may need several refunds for the same reason */
+  transactionRef?: string;
 }
 
 export const REFUND_DUPLICATE = 'DUPLICATE' as const;
 
 /**
  * Queues a PENDING refund request; returns its id, DUPLICATE when this order already has a refund request for
- * this reason (UNIQUE (order_code, reason): a replayed IPN never queues the money twice), or UNAVAILABLE when the
+ * this reason and transfer (ux_refund_requests_order_reason_ref, migrations/008: a replayed IPN never queues the money twice), or UNAVAILABLE when the
  * table is missing outside production (ALERT logged).
  */
 export async function createRefundRequest(
@@ -140,9 +184,10 @@ export async function createRefundRequest(
   const context = { ...rest, ownerId };
   const result = await inSavepoint(m, 'refund_requests', context, async () => {
     const rows: unknown[] = await m.query(
-      'INSERT INTO refund_requests (id, order_code, user_id, amount, reason, status, created_at) ' +
-        "VALUES ($1, $2, $3, $4, $5, 'PENDING', $6) ON CONFLICT (order_code, reason) DO NOTHING RETURNING id",
-      [id, refund.orderCode, refund.userId, refund.amount, refund.reason, nowLocalDateTime()],
+      'INSERT INTO refund_requests (id, order_code, user_id, amount, reason, status, created_at, transaction_ref) ' +
+        "VALUES ($1, $2, $3, $4, $5, 'PENDING', $6, $7) " +
+        "ON CONFLICT (order_code, reason, (COALESCE(transaction_ref, ''))) DO NOTHING RETURNING id",
+      [id, refund.orderCode, refund.userId, refund.amount, refund.reason, nowLocalDateTime(), refund.transactionRef ?? null],
     );
     return Array.isArray(rows) && rows.length > 0 ? id : REFUND_DUPLICATE;
   });

@@ -42,6 +42,7 @@ import UserTicketsPage from './pages/user/account/UserTicketsPage';
 import CheckinPage from './pages/user/checkin/CheckinPage';
 import ChatBot from './components/user/common/ChatBot';
 import PaymentResult from './pages/user/payment/PaymentResult';
+import QrPaymentPage from './pages/user/payment/QrPaymentPage';
 import DashboardOverview from './pages/admin/dashboard/DashboardOverview';
 import MovieRevenueDetails from './pages/admin/dashboard/MovieRevenueDetails';
 import CinemaRevenueDetails from './pages/admin/dashboard/CinemaRevenueDetails';
@@ -132,6 +133,7 @@ function App() {
                 <Route path="/movie-coming-soon/:movieId" element={<MovieComingSoonPage />} />
                 <Route path="/payment" element={<PaymentPage />} />
                 <Route path="/payment-result" element={<PaymentResult />} />
+                <Route path="/payment/qr/:orderCode" element={<RequireAuth><QrPaymentPage /></RequireAuth>} />
 
                 {/* User Routes */}
                 <Route path="/profile" element={<RequireAuth><ClientProfilePage /></RequireAuth>} />

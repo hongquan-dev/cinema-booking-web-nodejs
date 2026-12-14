@@ -11,6 +11,7 @@ import { sendErrorResponse } from './common/errors';
 import { buildCorsOptions, buildHelmetOptions, parseBodyLimit, parseCorsOrigins } from './common/http-security';
 import { requestContextMiddleware, securityLog } from './common/security-log';
 import { parseSameSite } from './auth/refresh-token';
+import { SEPAY_WEBHOOK_PATH } from './modules/account/payment/sepay-verify';
 import { CLIENT_ERROR_PARSER_OPTIONS, CLIENT_ERROR_PATH } from './modules/client-errors/client-errors.controller';
 import {
   applyHttpServerTimeouts,
@@ -58,7 +59,14 @@ async function bootstrap() {
   // OWASP A10-1 (deviates from Java, where it was 401): malformed JSON -> 400, too large -> 413 (see toErrorResponse)
   // OWASP A02-5: BODY_LIMIT (default 100kb) instead of 20mb; uploads go through multer with their own limits
   const bodyLimit = parseBodyLimit(appConfig.bodyLimit);
-  const jsonParser = json({ limit: bodyLimit });
+  const jsonParser = json({
+    limit: bodyLimit,
+    // the SePay signature covers the exact bytes received, not the re-serialized JSON
+    verify: (req, _res, buf) => {
+      const request = req as Request & { rawBody?: Buffer };
+      if (request.path === SEPAY_WEBHOOK_PATH) request.rawBody = buf;
+    },
+  });
   const formParser = urlencoded({ extended: true, limit: bodyLimit });
   const bodyError = (req: Request, res: Response, next: NextFunction) => (err?: unknown) =>
     err ? sendErrorResponse(err, req, res) : next();

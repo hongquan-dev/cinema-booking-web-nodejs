@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { BeforeInsert, BeforeUpdate, Column, Entity, Exclusion, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import { DecimalColumn, LocalDateTimeColumn } from '../common/db-columns';
 import { nowLocalDateTime } from '../common/local-date-time';
-import type { TicketStatus } from './enums';
+import type { PaymentMethod, TicketStatus } from './enums';
 import { jsonOf } from './json';
 import { Seat } from './seat.entity';
 import { Showtime } from './showtime.entity';
@@ -43,6 +43,10 @@ export class Ticket {
 
   @DecimalColumn('final_price')
   finalPrice: number | null;
+
+  /** migrations/008; NULL = order older than it (VNPay) */
+  @Column({ type: 'varchar', name: 'payment_method', length: 10, nullable: true })
+  paymentMethod: PaymentMethod | null;
 
   /** @Column(updatable = false) */
   @LocalDateTimeColumn('created_at', { update: false })

@@ -6,7 +6,7 @@ import { formatCountdown, formatShowtime, remainingSeconds } from '../../../util
 const money = (value) => new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(value || 0);
 
 /**
- * The user's unpaid order: resume the VNPay payment or cancel the order (which releases its seats).
+ * The user's unpaid order: resume its payment or cancel the order (which releases its seats).
  * `order` is the PendingOrder of GET /api/payment/pending.
  */
 export default function PendingOrderDialog({ order, busy, error, onResume, onCancel, onClose }) {

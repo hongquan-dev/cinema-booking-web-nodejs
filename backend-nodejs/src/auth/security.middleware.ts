@@ -6,6 +6,7 @@ import { sendErrorResponse, SpringHttpError } from '../common/errors';
 import { securityLog } from '../common/security-log';
 import { appConfig } from '../config';
 import { User } from '../entities/user.entity';
+import { SEPAY_WEBHOOK_PATH } from '../modules/account/payment/sepay-verify';
 import { JwtUtil, TOKEN_TYPE_ACCESS } from './jwt.util';
 
 /**
@@ -46,6 +47,8 @@ const PUBLIC_GET = [
   '/api/admin/users/verify',
   '/api/admin/cinemas/oldest-id',
 ];
+/** Server-to-server webhook, authenticated by its own signature (sepay-verify.ts). */
+const PUBLIC_POST = [SEPAY_WEBHOOK_PATH];
 const ADMIN_PREFIX = '/api/admin/';
 
 function matches(pattern: string, path: string): boolean {
@@ -58,6 +61,7 @@ function matches(pattern: string, path: string): boolean {
 
 export function isPublicRoute(method: string, path: string): boolean {
   if (PUBLIC_ANY_METHOD.some((p) => matches(p, path))) return true;
+  if (method === 'POST' && PUBLIC_POST.includes(path)) return true;
   return method === 'GET' && PUBLIC_GET.some((p) => matches(p, path));
 }
 

@@ -197,7 +197,13 @@ const SEAT_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 describe('validateCreatePayment (OWASP A06-1, A06-3)', () => {
   it('keeps only showtimeId/seatIds and drops client userId/totalPrice', () => {
     const dto = validateCreatePayment({ showtimeId: SHOWTIME_ID, seatIds: [SEAT_A], userId: 'x', totalPrice: 1 });
-    expect(dto).toEqual({ showtimeId: SHOWTIME_ID, seatIds: [SEAT_A] });
+    expect(dto).toEqual({ showtimeId: SHOWTIME_ID, seatIds: [SEAT_A], paymentMethod: 'VNPAY' });
+  });
+
+  it('accepts a known payment method only', () => {
+    const body = { showtimeId: SHOWTIME_ID, seatIds: [SEAT_A] };
+    expect(validateCreatePayment({ ...body, paymentMethod: 'SEPAY' }).paymentMethod).toBe('SEPAY');
+    expect(() => validateCreatePayment({ ...body, paymentMethod: 'MOMO' })).toThrow(ValidationError);
   });
 
   it('rejects bad ids, empty, duplicate and too many seats', () => {
@@ -241,18 +247,18 @@ describe('PaymentService.createPaymentUrl (server-side price, OWASP A06-1)', () 
     return { svc: new PaymentService(ds, tps), saved, calculatePrice };
   }
 
-  const dto: CreatePaymentDto = { showtimeId: SHOWTIME_ID, seatIds: [SEAT_A, SEAT_B] };
+  const dto: CreatePaymentDto = { showtimeId: SHOWTIME_ID, seatIds: [SEAT_A, SEAT_B], paymentMethod: 'VNPAY' };
 
   it('prices each seat from ticket_prices and signs vnp_Amount = total x 100', async () => {
     const { svc, saved, calculatePrice } = makeCreateService();
-    const url = await svc.createPaymentUrl(dto, me, request);
+    const { paymentUrl } = await svc.createPaymentUrl(dto, me, request);
     expect(calculatePrice).toHaveBeenCalledWith('_2D', 'STANDARD', 'WEEKEND', 'ADULT', '19:30');
     expect(calculatePrice).toHaveBeenCalledWith('_2D', 'VIP', 'WEEKEND', 'ADULT', '19:30');
     expect(saved.map((t) => [t.finalPrice, t.status, t.user])).toEqual([
       [75000, 'PENDING', me],
       [90000.5, 'PENDING', me],
     ]);
-    expect(new URL(url).searchParams.get('vnp_Amount')).toBe('16500050');
+    expect(new URL(paymentUrl as string).searchParams.get('vnp_Amount')).toBe('16500050');
     // the IPN check accepts exactly this amount
     expect(PaymentService.orderAmount(saved)).toBeCloseTo(16500050);
   });
@@ -353,7 +359,8 @@ describe('PaymentService pending order: list and resume', () => {
   it('re-signs the same order code and amount with the original vnp_ExpireDate', async () => {
     jest.useFakeTimers().setSystemTime(new Date(2099, 11, 1, 10, 5, 0));
     try {
-      const url = new URL(await makeResumeService([ticket('A1'), ticket('A2')]).resumePaymentUrl('ORDER1', me, request));
+      const start = await makeResumeService([ticket('A1'), ticket('A2')]).resumePaymentUrl('ORDER1', me, request);
+      const url = new URL(start.paymentUrl as string);
       expect(url.searchParams.get('vnp_TxnRef')).toBe('ORDER1');
       expect(url.searchParams.get('vnp_Amount')).toBe('15000000');
       expect(url.searchParams.get('vnp_CreateDate')).toBe('20991201100500');

@@ -97,6 +97,27 @@ export const appConfig = {
     get returnUrl() { return env('VNPAY_RETURN_URL'); },
   },
 
+  /** Payment by bank transfer (VietQR), confirmed by the SePay webhook (modules/account/payment/sepay.service.ts) */
+  sepay: {
+    /** Both are needed: without the webhook secret a customer could pay an order that nothing would ever confirm */
+    get configured() { return this.accountNumber !== '' && this.webhookSecret !== ''; },
+    /** Account that receives the money: the one linked to SePay, or its virtual account (VA) */
+    get accountNumber() { return env('SEPAY_ACCOUNT_NUMBER', '').replace(/\s+/g, ''); },
+    /** Secret key of the webhook (authentication HMAC-SHA256 in SePay) */
+    get webhookSecret() { return env('SEPAY_WEBHOOK_SECRET', '').trim(); },
+    /** Account holder, shown next to the QR code */
+    get accountName() { return env('SEPAY_ACCOUNT_NAME', ''); },
+    /** NAPAS BIN; 970422 = MBBank */
+    get bankBin() { return env('SEPAY_BANK_BIN', '970422'); },
+    get bankName() { return env('SEPAY_BANK_NAME', 'MBBank'); },
+    /** Prefix of the payment code, 2 to 5 letters, the same as in SePay's "Cấu trúc mã thanh toán" */
+    get codePrefix() {
+      const v = env('SEPAY_CODE_PREFIX', 'VE').trim().toUpperCase();
+      if (!/^[A-Z]{2,5}$/.test(v)) throw new Error('Invalid SEPAY_CODE_PREFIX: expected 2 to 5 letters');
+      return v;
+    },
+  },
+
   mail: {
     get host() { return env('MAIL_HOST', 'smtp.gmail.com'); },
     get port() { return Number(env('MAIL_PORT', '587')); },

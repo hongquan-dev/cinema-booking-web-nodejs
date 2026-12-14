@@ -57,6 +57,7 @@ export type SecurityEvent =
   | 'PAYMENT_NEEDS_REFUND'
   | 'PAYMENT_IPN_ERROR'
   | 'PAYMENT_IPN_REPLAY' // OWASP A08-B2: vnp_TransactionNo already in payment_transactions
+  | 'PAYMENT_TRANSFER_IGNORED' // SePay webhook of a transfer that is not for an order (other use of the account)
   | 'PAYMENT_LEDGER_UNAVAILABLE' // payment_transactions / refund_requests missing (migration 004 not applied)
   | 'REFUND_REQUESTED' // OWASP A06-7: refund_requests row created
   | 'REFUND_DUPLICATE' // OWASP A08-B2: refund already queued for this order and reason (replay)
