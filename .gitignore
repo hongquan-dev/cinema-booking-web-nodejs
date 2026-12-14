@@ -1,2 +1,3 @@
 # Root docker compose settings (secrets)
 .env
+.codegraph/
