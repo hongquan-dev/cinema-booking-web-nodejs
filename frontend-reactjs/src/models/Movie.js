@@ -7,6 +7,7 @@ export class MovieModel {
     this.duration = data.duration;
     this.releaseDate = data.releaseDate || "";
     this.posterUrl = data.posterUrl || "";
+    this.trailerUrl = data.trailerUrl || "";
     this.selectedGenres = data.selectedGenres || [];
     this.selectedFormats = data.selectedFormats || [];
     this.selectedLanguages = data.selectedLanguages || [];

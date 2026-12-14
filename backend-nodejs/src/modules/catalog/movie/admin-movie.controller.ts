@@ -9,6 +9,19 @@ import { IllegalArgumentException } from '../shared/java';
 import { MOVIE_BEAN } from '../shared/java-types';
 import { MULTIPART_LIMITS, optionalFilePart, rejectNonImage, requiredStringPart, requireMultipart } from '../shared/spring-binding';
 import { MovieService } from './movie.service';
+import { normalizeTrailerUrl } from './youtube-url';
+
+/** Refuses a non-YouTube trailerUrl with a 400 before the service runs (it would wrap the error into a 500). */
+function badTrailer(movie: Record<string, any> | null): ResponseEntity | null {
+  if (movie == null || !Object.prototype.hasOwnProperty.call(movie, 'trailerUrl')) return null;
+  try {
+    normalizeTrailerUrl(movie.trailerUrl);
+    return null;
+  } catch (e) {
+    if (e instanceof IllegalArgumentException) return ResponseEntity.status(400, { message: 'Error: ' + e.message });
+    throw e;
+  }
+}
 
 /** Port of controllers/admin/AdminMovieController.java */
 @Controller('api/admin/movies')
@@ -28,6 +41,8 @@ export class AdminMovieController {
       // JAVA-PARITY: `new ObjectMapper()` + JavaTimeModule, NOT Spring's mapper: unknown JSON properties
       // fail (FAIL_ON_UNKNOWN_PROPERTIES), and every Jackson error message is returned in the body.
       const movie = readValueStrict(movieJson, { kind: 'bean', bean: MOVIE_BEAN });
+      const invalidTrailer = badTrailer(movie);
+      if (invalidTrailer) return invalidTrailer;
 
       const savedMovie = await this.movieService.saveMovieWithPoster(movie, file);
 
@@ -108,6 +123,8 @@ export class AdminMovieController {
       // JAVA-PARITY: bare ObjectMapper, see createMovie. The frontend sends createdAt/updatedAt as
       // `new Date(...)` -> "2026-11-21T01:29:12.955Z": the lenient JavaTimeModule accepts the trailing Z.
       const movieDetails = readValueStrict(movieJson, { kind: 'bean', bean: MOVIE_BEAN });
+      const invalidTrailer = badTrailer(movieDetails);
+      if (invalidTrailer) return invalidTrailer;
 
       const updatedMovie = await this.movieService.updateMovie(id, movieDetails, file);
 

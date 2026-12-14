@@ -28,6 +28,10 @@ export class Movie {
   @Column({ type: 'text', name: 'poster_url', nullable: true })
   posterUrl: string | null;
 
+  /** YouTube trailer, stored as "https://www.youtube.com/watch?v=<id>" (see catalog/movie/youtube-url.ts) */
+  @Column({ type: 'text', name: 'trailer_url', nullable: true })
+  trailerUrl: string | null = null;
+
   @Column({ type: 'jsonb', name: 'selected_genres', nullable: true })
   selectedGenres: string[] | null = [];
 
@@ -66,7 +70,7 @@ export class Movie {
 
   toJSON() {
     return jsonOf(this, [
-      'id', 'movieName', 'description', 'ageRating', 'duration', 'releaseDate', 'posterUrl',
+      'id', 'movieName', 'description', 'ageRating', 'duration', 'releaseDate', 'posterUrl', 'trailerUrl',
       'selectedGenres', 'selectedFormats', 'selectedLanguages', 'selectedDirectors', 'selectedActors',
       'selectedCountries', 'createdAt', 'updatedAt',
     ]);

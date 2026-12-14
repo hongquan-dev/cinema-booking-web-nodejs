@@ -5,6 +5,8 @@ import useAdminSidebar from '../../../hooks/useAdminSidebar';
 import SelectInput from '../../../components/admin/input/SelectInput';
 import TabsInput from '../../../components/admin/input/TabsInput';
 import TextField from '../../../components/admin/input/TextField';
+import TrailerUrlField from '../../../components/admin/input/TrailerUrlField';
+import { getYouTubeId } from '../../../utils/youtube';
 import { ChevronLeft, Save, Image as ImageIcon, X, Menu, Film, Trash, Trash2 } from 'lucide-react';
 import CustomButton from '../../../components/admin/common/CustomButton';
 import Breadcrumbs from '../../../components/admin/navigation/Breadcrumbs';
@@ -100,6 +102,9 @@ export default function MovieInformation() {
         }
         if (movieData.selectedCountries.length === 0) return await notify('Lỗi', 'Vui lòng thêm quốc gia', 'error');
         if (movieData.selectedActors.length === 0) return await notify('Lỗi', 'Vui lòng thêm diễn viên', 'error');
+        if (movieData.trailerUrl?.trim() && !getYouTubeId(movieData.trailerUrl)) {
+            return await notify('Lỗi', 'Link trailer phải là link video YouTube (hoặc để trống)', 'error');
+        }
 
         setIsLoading(true);
         try {
@@ -250,6 +255,10 @@ export default function MovieInformation() {
 
                                 <div className="min-h-20 md:col-span-2">
                                     <TabsInput title={"Diễn viên"} placeholder={"Nhập tên diễn viên"} value={movieData.selectedActors} required={movieData.selectedActors.length === 0} onAdd={(val) => handleArrayChange('selectedActors', val, true)} onRemove={(val) => handleArrayChange('selectedActors', val, false)} />
+                                </div>
+
+                                <div className="min-h-20 md:col-span-2">
+                                    <TrailerUrlField value={movieData.trailerUrl} onChange={(val) => handleInputChange('trailerUrl', val)} />
                                 </div>
 
                                 <div className="md:col-span-2 mt-1 mb-6">
