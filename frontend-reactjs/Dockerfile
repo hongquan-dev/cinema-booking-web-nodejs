@@ -1,7 +1,7 @@
 # frontend-reactjs (Vite + React). Built by the root docker-compose.yml.
 #   target "dev"  : Vite dev server with hot reload (source mounted by docker-compose.dev.yml)
 #   target "prod" : static build served by Nginx, which also proxies /api (backend) and /media (MinIO) (default)
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS deps
+FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS deps
 WORKDIR /app
 RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -22,7 +22,7 @@ RUN pnpm build
 # Compressed copies served by Nginx (gzip_static): best ratio, no CPU spent per request
 RUN find dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' \) -exec gzip -9 -k {} +
 
-FROM nginx:1.30-alpine@sha256:839a46320b970364a4b36235bc6460ebd59ef390e04aee23c55ade270301fc5c AS prod
+FROM nginx:1.31-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8 AS prod
 COPY nginx.docker.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
