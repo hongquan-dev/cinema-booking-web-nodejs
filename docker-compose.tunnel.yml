@@ -9,7 +9,7 @@
 # so the local site and its default admin password are not exposed. Not used on the server (it has its own domain).
 services:
   webhook-gate:
-    image: nginx:1.30-alpine
+    image: nginx:1.31-alpine
     restart: "no"
     configs:
       - source: webhook-gate
